@@ -1,0 +1,251 @@
+"use client";
+// Describe or photograph a meal → review Claude's estimate → adjust portions → save.
+// Nothing is saved until the user presses "Add to log", so a wrong guess costs nothing.
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { MEALS, type MealId } from "@/lib/meals";
+import styles from "./today.module.css";
+
+type Item = { name: string; portion: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number };
+type Photo = { url: string; b64: string };
+type Draft = Item & { key: string; factor: number };
+
+const MAX_PHOTOS = 6;
+const MAX_SIDE = 1024; // px — plenty for recognising food, and keeps AI image costs low
+
+/** Shrink a photo in the browser and return base64 JPEG (without the data: prefix). */
+function shrink(file: File): Promise<Photo | null> {
+  return new Promise((resolve) => {
+    const src = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k);
+      c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(src);
+      const dataUrl = c.toDataURL("image/jpeg", 0.8);
+      resolve({ url: dataUrl, b64: dataUrl.split(",")[1] });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(src);
+      resolve(null);
+    };
+    img.src = src;
+  });
+}
+
+const scale = (i: Draft) => ({
+  name: i.name,
+  portion: i.factor === 1 ? i.portion : `${i.portion} ×${i.factor}`,
+  kcal: Math.round(i.kcal * i.factor),
+  protein: Math.round(i.protein * i.factor * 10) / 10,
+  carbs: Math.round(i.carbs * i.factor * 10) / 10,
+  fat: Math.round(i.fat * i.factor * 10) / 10,
+  fiber: Math.round(i.fiber * i.factor * 10) / 10,
+});
+
+export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal: MealId }) {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [meal, setMeal] = useState<MealId>(defaultMeal);
+  const [phase, setPhase] = useState<"idle" | "estimating" | "review" | "saving">("idle");
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [note, setNote] = useState("");
+  const [source, setSource] = useState<"ai" | "cache" | "manual">("manual");
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [manual, setManual] = useState({ name: "", kcal: "", protein: "" });
+  const textRef = useRef<HTMLTextAreaElement>(null);
+
+  async function onPick(files: FileList | null) {
+    if (!files) return;
+    setError("");
+    const room = MAX_PHOTOS - photos.length;
+    const list = Array.from(files).slice(0, room);
+    if (files.length > room) setError(`Up to ${MAX_PHOTOS} photos per meal — the first ${room} were added.`);
+    const shrunk = (await Promise.all(list.map(shrink))).filter((p): p is Photo => p !== null);
+    if (shrunk.length < list.length) setError("One photo couldn’t be read. iPhone HEIC photos may need to be JPG.");
+    setPhotos((p) => [...p, ...shrunk]);
+  }
+
+  async function estimate() {
+    if (!text.trim() && !photos.length) {
+      textRef.current?.focus();
+      return;
+    }
+    setPhase("estimating");
+    setError("");
+    const res = await fetch("/api/estimate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text, images: photos.map((p) => p.b64) }),
+    }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (!res?.ok || !data) {
+      setError(data?.error ?? "Couldn’t reach the server. Check your connection.");
+      setPhase("idle");
+      return;
+    }
+    const items: Item[] = data.items ?? [];
+    setDrafts(items.map((i, n) => ({ ...i, key: `${Date.now()}-${n}`, factor: 1 })));
+    setNote(data.note ?? "");
+    setSource(data.source ?? "ai");
+    setPhase("review");
+  }
+
+  function addManual(e: React.FormEvent) {
+    e.preventDefault();
+    const kcal = Number(manual.kcal);
+    if (!manual.name.trim() || !(kcal >= 0)) return;
+    setDrafts((d) => [
+      ...d,
+      { key: `m-${Date.now()}`, name: manual.name.trim(), portion: "1 serving", kcal, protein: Number(manual.protein) || 0, carbs: 0, fat: 0, fiber: 0, factor: 1 },
+    ]);
+    if (phase !== "review") {
+      setPhase("review");
+      setSource("manual");
+    }
+    setManual({ name: "", kcal: "", protein: "" });
+  }
+
+  async function save() {
+    if (!drafts.length) return;
+    setPhase("saving");
+    const items = drafts.map(scale);
+    const res = await fetch("/api/entries", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ day, meal, source, items }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setError("Couldn’t save. Please try again.");
+      setPhase("review");
+      return;
+    }
+    const total = items.reduce((a, i) => a + i.kcal, 0);
+    setToast(`Added ${items.length} item${items.length > 1 ? "s" : ""} · ${total.toLocaleString()} kcal`);
+    setTimeout(() => setToast(""), 2600);
+    reset();
+    router.refresh(); // re-runs the server page so the ring, log and insight update
+  }
+
+  function reset() {
+    setText("");
+    setPhotos([]);
+    setDrafts([]);
+    setNote("");
+    setPhase("idle");
+  }
+
+  const reviewTotal = drafts.reduce((a, d) => a + d.kcal * d.factor, 0);
+
+  return (
+    <div className="card stack" style={{ gap: 14 }}>
+      <div className="spread">
+        <h2>What did you eat?</h2>
+        <select aria-label="Meal" value={meal} onChange={(e) => setMeal(e.target.value as MealId)} style={{ width: "auto", minHeight: 40 }}>
+          {MEALS.map((m) => (
+            <option key={m.id} value={m.id}>{m.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {phase !== "review" && phase !== "saving" && (
+        <>
+          <textarea
+            ref={textRef}
+            value={text}
+            maxLength={500}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && estimate()}
+            placeholder="e.g. 2 rotis with ghee, a bowl of dal, half bowl paneer sabzi and a glass of buttermilk"
+          />
+          <div className={styles.photos}>
+            {photos.map((p, i) => (
+              <div className={styles.thumb} key={i}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.url} alt={`Meal photo ${i + 1}`} />
+                <button aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos((ps) => ps.filter((_, j) => j !== i))}>×</button>
+              </div>
+            ))}
+            {photos.length < MAX_PHOTOS && (
+              <label className={styles.addPhoto} title="Add photos">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                  <circle cx="12" cy="13" r="3.5" />
+                </svg>
+                <input type="file" accept="image/*" multiple aria-label="Add meal photos" onChange={(e) => { onPick(e.target.files); e.target.value = ""; }} />
+              </label>
+            )}
+            <span className="tiny">{photos.length ? `${photos.length}/${MAX_PHOTOS} photos` : "Add up to 6 photos at once"}</span>
+          </div>
+          <div className="row">
+            <button className="primary" onClick={estimate} disabled={phase === "estimating"} style={{ flex: "1 1 200px" }}>
+              {phase === "estimating" ? (
+                <>Reading your plate <span className={styles.thinking} aria-hidden="true"><i /><i /><i /></span></>
+              ) : (
+                "Estimate nutrition"
+              )}
+            </button>
+            <button className="ghost" onClick={() => { setPhase("review"); setSource("manual"); }}>Add manually</button>
+          </div>
+        </>
+      )}
+
+      {(phase === "review" || phase === "saving") && (
+        <div className={styles.review}>
+          <div className="spread">
+            <strong>Check and adjust</strong>
+            <span className="num" style={{ fontWeight: 800 }}>{Math.round(reviewTotal).toLocaleString()} kcal</span>
+          </div>
+          {note && <p className="tiny">{note}</p>}
+          {source === "cache" && <p className="tiny">Instant estimate — this meal was recognised from before.</p>}
+          {drafts.map((d) => (
+            <div className={styles.rItem} key={d.key}>
+              <div>
+                <strong>{d.name}</strong>
+                <div className="tiny">
+                  {d.portion} · {d.factor === 1 ? "as described" : `×${d.factor}`} · P {Math.round(d.protein * d.factor)} g
+                </div>
+              </div>
+              <div className="row" style={{ gap: 4 }}>
+                <span className="num" style={{ fontWeight: 700 }}>{Math.round(d.kcal * d.factor)} kcal</span>
+                <button className="icon-btn ghost" style={{ border: 0, minHeight: 36, width: 36 }} aria-label={`Remove ${d.name}`} onClick={() => setDrafts((ds) => ds.filter((x) => x.key !== d.key))}>×</button>
+              </div>
+              <input
+                type="range"
+                min={0.25}
+                max={2.5}
+                step={0.25}
+                value={d.factor}
+                aria-label={`Portion size for ${d.name}`}
+                onChange={(e) => setDrafts((ds) => ds.map((x) => (x.key === d.key ? { ...x, factor: Number(e.target.value) } : x)))}
+              />
+            </div>
+          ))}
+          {!drafts.length && <p className="tiny">Nothing here yet — add an item below.</p>}
+
+          <form onSubmit={addManual} className="row" style={{ gap: 8 }}>
+            <input placeholder="Item" value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} style={{ flex: "2 1 140px" }} />
+            <input placeholder="kcal" inputMode="numeric" value={manual.kcal} onChange={(e) => setManual({ ...manual, kcal: e.target.value })} style={{ flex: "1 1 70px" }} />
+            <input placeholder="protein g" inputMode="decimal" value={manual.protein} onChange={(e) => setManual({ ...manual, protein: e.target.value })} style={{ flex: "1 1 80px" }} />
+            <button type="submit" className="ghost">Add</button>
+          </form>
+
+          <div className="row">
+            <button className="primary" onClick={save} disabled={!drafts.length || phase === "saving"} style={{ flex: "1 1 200px" }}>
+              {phase === "saving" ? "Saving…" : "Add to log"}
+            </button>
+            <button className="ghost" onClick={reset}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {error && <p className="error small">{error}</p>}
+      {toast && <div className="toast" role="status">{toast}</div>}
+    </div>
+  );
+}

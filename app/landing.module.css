@@ -1,0 +1,15 @@
+.wrap { max-width: 1120px; margin: 0 auto; padding: clamp(32px, 6vw, 72px) max(5vw, 16px) 64px; }
+.hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; align-items: center; }
+.copy { display: grid; gap: 20px; justify-items: start; }
+.title { font-size: clamp(36px, 6vw, 60px); line-height: 1.05; }
+.lede { font-size: 18px; color: var(--muted); max-width: 52ch; }
+.art svg { width: 100%; max-width: 380px; display: block; margin: 0 auto; filter: drop-shadow(0 20px 40px rgba(34, 51, 46, 0.12)); }
+.arc { animation: fill 2.4s cubic-bezier(0.2, 0.7, 0.2, 1) both, breathe 6s ease-in-out 2.4s infinite; }
+@keyframes fill { from { stroke-dashoffset: 603; } }
+@keyframes breathe { 50% { opacity: 0.75; } }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: clamp(40px, 6vw, 72px); }
+@media (max-width: 720px) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  .art { order: -1; }
+  .art svg { max-width: 220px; }
+}

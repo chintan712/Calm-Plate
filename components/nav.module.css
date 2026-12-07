@@ -1,0 +1,12 @@
+/* Top bar on wide screens, floating tab bar at the bottom on phones. */
+.nav { max-width: 1120px; margin: 0 auto; padding: 16px max(4vw, 16px) 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font: 700 20px var(--font-head); color: var(--ink); text-decoration: none; }
+.links { display: flex; gap: 4px; padding: 6px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow); }
+.link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; color: var(--muted); text-decoration: none; font-weight: 700; transition: background 0.2s, color 0.2s; }
+.link:hover { color: var(--ink); }
+.link[aria-current="page"] { background: var(--sage-soft); color: var(--sage-deep); }
+
+@media (max-width: 720px) {
+  .links { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 40; justify-content: space-around; }
+  .link { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 11px; min-height: 52px; flex: 1; border-radius: 20px; }
+}

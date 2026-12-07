@@ -1,0 +1,19 @@
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+.big { font: 700 clamp(24px, 3vw, 30px)/1.2 var(--font-head); margin: 4px 0; }
+
+.chart { position: relative; height: 200px; display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 4px; align-items: end; margin-top: 16px; }
+.col { height: 100%; display: flex; align-items: flex-end; border-radius: 8px; }
+.col:hover { background: var(--sage-soft); }
+.col i { display: block; width: 100%; border-radius: 6px 6px 3px 3px; transform-origin: bottom; animation: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes rise { from { transform: scaleY(0); } }
+.goalLine { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--ink); opacity: 0.35; pointer-events: none; z-index: 1; }
+
+.wchart { position: relative; height: 180px; margin-top: 12px; padding-left: 52px; }
+.wchart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.wlabels { position: absolute; left: 0; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: space-between; }
+
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 14px; }
+.badge { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 16px; border: 1px solid var(--line); }
+.badge[data-earned="true"] { background: var(--sage-soft); border-color: transparent; }
+.badge[data-earned="false"] { opacity: 0.75; }
+@media (max-width: 560px) { .chart { gap: 2px; height: 160px; } }
