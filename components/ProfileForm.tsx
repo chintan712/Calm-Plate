@@ -1,9 +1,10 @@
 "use client";
 // Used for onboarding and settings. Shows the calorie goal live as you change things,
 // using the same pure functions the server uses (lib/nutrition.ts), so no request is needed.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTIVITY, healthyRange, targetsFor, weeksToGoal, type Profile } from "@/lib/nutrition";
+import { clearDraft, flushDraft, loadDraft, saveDraft } from "@/lib/drafts";
 
 type Initial = Partial<Profile> & { weightKg?: number };
 
@@ -40,7 +41,30 @@ export default function ProfileForm({ initial, mode }: { initial: Initial; mode:
   const [imperial, setImperial] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+  // Keep unsaved changes through tab switches and reloads until "Save" is pressed.
+  const draftKey = `profile.${mode}`;
+  const [loaded, setLoaded] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    const d = loadDraft<{ f: typeof f; imperial: boolean }>(draftKey);
+    if (d?.f) {
+      setF((s) => ({ ...s, ...d.f }));
+      setImperial(Boolean(d.imperial));
+      setRestored(true);
+      setDirty(true);
+    }
+    setLoaded(true);
+    return () => flushDraft(draftKey);
+  }, [draftKey]);
+  useEffect(() => {
+    if (loaded && dirty) saveDraft(draftKey, { f, imperial });
+  }, [loaded, dirty, draftKey, f, imperial]);
+
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => {
+    setDirty(true);
+    setF((s) => ({ ...s, [k]: v }));
+  };
 
   const preview = useMemo(() => {
     const p: Profile = { ...f, name: f.name || null, startWeightKg: f.weightKg, timezone: "UTC" };
@@ -72,6 +96,7 @@ export default function ProfileForm({ initial, mode }: { initial: Initial; mode:
       setError((await res.json().catch(() => ({}))).error ?? "Couldn’t save. Please try again.");
       return;
     }
+    clearDraft(draftKey);
     router.push(mode === "onboarding" ? "/today" : "/today?saved=1");
     router.refresh();
   }
@@ -112,7 +137,7 @@ export default function ProfileForm({ initial, mode }: { initial: Initial; mode:
         <div>
           <div className="spread">
             <span className="small" style={{ fontWeight: 700 }}>Height</span>
-            <button type="button" className="ghost small" style={{ minHeight: 32, padding: "0 12px" }} onClick={() => setImperial((v) => !v)}>
+            <button type="button" className="ghost small" style={{ minHeight: 32, padding: "0 12px" }} onClick={() => { setDirty(true); setImperial((v) => !v); }}>
               Use {imperial ? "cm" : "feet & inches"}
             </button>
           </div>
@@ -203,6 +228,7 @@ export default function ProfileForm({ initial, mode }: { initial: Initial; mode:
             </p>
           </>
         )}
+        {restored && <p className="tiny">Your unsaved changes were kept. Press save to keep them for good.</p>}
         {error && <p className="error small">{error}</p>}
         <button className="primary" disabled={saving}>{saving ? "Saving…" : mode === "onboarding" ? "Start my plan" : "Save changes"}</button>
       </div>

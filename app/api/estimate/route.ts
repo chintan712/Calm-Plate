@@ -35,11 +35,11 @@ export async function POST(req: Request) {
   // 3) Ask Claude.
   try {
     const result = await estimateFood(text, images, diet);
-    const clean: AiResult = {
-      note: noDash(result.note).slice(0, 240),
+    const safe: AiResult = {
+      note: clean(result.note).slice(0, 240),
       items: result.items.slice(0, 20).map((i) => ({
-        name: noDash(i.name).slice(0, 80),
-        portion: noDash(i.portion).slice(0, 60),
+        name: clean(i.name).slice(0, 80) || "Food item",
+        portion: clean(i.portion).slice(0, 60),
         kcal: clamp(i.kcal, 4000),
         protein: clamp(i.protein, 400),
         carbs: clamp(i.carbs, 600),
@@ -47,8 +47,8 @@ export async function POST(req: Request) {
         fiber: clamp(i.fiber, 150),
       })),
     };
-    if (key && clean.items.length) await putCachedEstimate(key, clean);
-    return Response.json({ ...clean, source: "ai", remaining: Math.max(0, DAILY_LIMIT - used) });
+    if (key && safe.items.length) await putCachedEstimate(key, safe);
+    return Response.json({ ...safe, source: "ai", remaining: Math.max(0, DAILY_LIMIT - used) });
   } catch (err) {
     console.error("estimate failed", err);
     await refundAiUsage(userId).catch(() => {});
@@ -58,4 +58,12 @@ export async function POST(req: Request) {
 
 // No long dashes in the UI: em dashes (\u2014) between words become commas, en dashes (\u2013) in ranges become hyphens.
 const noDash = (s: string) => s.replace(/\s+[\u2014\u2013]\s+/g, ", ").replace(/[\u2014\u2013]/g, "-");
+// Even if a prompt-injection attempt got through, no links, emails or markup ever reach the screen or the cache.
+const clean = (s: string) =>
+  noDash(String(s ?? ""))
+    .replace(/https?:\/\/\S+|www\.\S+/gi, "")
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "")
+    .replace(/[<>{}`]/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 const clamp = (v: number, max: number) => Math.round(Math.min(Math.max(Number(v) || 0, 0), max) * 10) / 10;

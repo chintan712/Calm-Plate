@@ -1,14 +1,18 @@
 "use client";
 // Describe or photograph a meal → review Claude's estimate → adjust portions → save.
 // Nothing is saved until the user presses "Add to log", so a wrong guess costs nothing.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MEALS, type MealId } from "@/lib/meals";
+import { clearDraft, flushDraft, loadDraft, saveDraft } from "@/lib/drafts";
 import styles from "./today.module.css";
 
 type Item = { name: string; portion: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number };
 type Photo = { url: string; b64: string };
 type Draft = Item & { key: string; factor: number };
+// What gets kept while the user is away. Photos are stored once, as base64.
+type Snapshot = { text: string; photos: string[]; meal: MealId; drafts: Draft[]; note: string; source: "ai" | "cache" | "manual"; review: boolean };
+const toPhoto = (b64: string): Photo => ({ b64, url: `data:image/jpeg;base64,${b64}` });
 
 const MAX_PHOTOS = 6;
 const MAX_SIDE = 1024; // px: plenty for recognising food, and keeps AI image costs low
@@ -59,6 +63,34 @@ export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal
   const [toast, setToast] = useState("");
   const [manual, setManual] = useState({ name: "", kcal: "", protein: "" });
   const textRef = useRef<HTMLTextAreaElement>(null);
+
+  // Keep unfinished work through tab switches, reloads and phone locks (one draft per day).
+  const draftKey = `addfood.${day}`;
+  const [loaded, setLoaded] = useState(false);
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    const d = loadDraft<Snapshot>(draftKey);
+    if (d) {
+      setText(d.text ?? "");
+      setPhotos((d.photos ?? []).map(toPhoto));
+      if (d.meal) setMeal(d.meal);
+      setDrafts(d.drafts ?? []);
+      setNote(d.note ?? "");
+      setSource(d.source ?? "manual");
+      setPhase(d.review ? "review" : "idle");
+      setRestored(true);
+    }
+    setLoaded(true);
+    return () => flushDraft(draftKey); // leaving the page: write immediately
+  }, [draftKey]);
+
+  const inReview = phase === "review" || phase === "saving";
+  useEffect(() => {
+    if (!loaded) return;
+    if (!text.trim() && !photos.length && !drafts.length && !inReview) return clearDraft(draftKey);
+    const snap: Snapshot = { text, photos: photos.map((p) => p.b64), meal, drafts, note, source, review: inReview };
+    saveDraft(draftKey, snap, (s) => ({ ...s, photos: [] })); // if storage is full, keep everything but photos
+  }, [loaded, draftKey, text, photos, meal, drafts, note, source, inReview]);
 
   async function onPick(files: FileList | null) {
     if (!files) return;
@@ -121,7 +153,8 @@ export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal
       body: JSON.stringify({ day, meal, source, items }),
     }).catch(() => null);
     if (!res?.ok) {
-      setError("Couldn’t save. Please try again.");
+      const data = await res?.json().catch(() => null);
+      setError(data?.error ?? "Couldn’t save. Check your connection and try again.");
       setPhase("review");
       return;
     }
@@ -133,6 +166,8 @@ export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal
   }
 
   function reset() {
+    clearDraft(draftKey);
+    setRestored(false);
     setText("");
     setPhotos([]);
     setDrafts([]);
@@ -152,6 +187,7 @@ export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal
           ))}
         </select>
       </div>
+      {restored && <p className="tiny" style={{ marginTop: -6 }}>We kept what you were adding, so you can carry on.</p>}
 
       {phase !== "review" && phase !== "saving" && (
         <>

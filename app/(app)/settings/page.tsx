@@ -2,6 +2,7 @@ import { requireUserId } from "@/lib/auth";
 import { getLatestWeight, getProfile } from "@/lib/data";
 import { todayIn } from "@/lib/dates";
 import ProfileForm from "@/components/ProfileForm";
+import SignOutButton from "@/components/SignOutButton";
 
 export default async function SettingsPage() {
   const userId = await requireUserId();
@@ -15,9 +16,7 @@ export default async function SettingsPage() {
           <h1>Goals & details</h1>
           <p className="muted" style={{ marginTop: 4 }}>Change anything and your targets update instantly.</p>
         </div>
-        <form action="/auth/signout" method="post">
-          <button className="ghost">Sign out</button>
-        </form>
+        <SignOutButton />
       </div>
       <ProfileForm mode="settings" initial={{ ...profile, weightKg: latest?.weightKg ?? profile.startWeightKg }} />
     </main>

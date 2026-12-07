@@ -5,16 +5,22 @@ import { isDay } from "./dates";
 
 export const DaySchema = z.string().refine(isDay, "Invalid date");
 
-const n = (max: number) => z.coerce.number().min(0).max(max).transform((v) => Math.round(v * 10) / 10);
+// Forgiving on purpose: out-of-range or missing numbers are clamped (or set to 0) and long
+// text is shortened, instead of rejecting the whole meal. Only a missing name is an error.
+const n = (max: number) =>
+  z.coerce
+    .number()
+    .catch(0)
+    .transform((v) => Math.round(Math.min(Math.max(Number.isFinite(v) ? v : 0, 0), max) * 10) / 10);
 
 export const FoodItemSchema = z.object({
-  name: z.string().trim().min(1).max(80),
-  portion: z.string().trim().max(60).default(""),
-  kcal: n(4000),
-  protein: n(400),
-  carbs: n(600),
-  fat: n(400),
-  fiber: n(150),
+  name: z.string().trim().min(1, "Each item needs a name").transform((s) => s.slice(0, 80)),
+  portion: z.string().trim().default("").catch("").transform((s) => s.slice(0, 80)),
+  kcal: n(10000),
+  protein: n(1000),
+  carbs: n(1500),
+  fat: n(1000),
+  fiber: n(300),
 });
 export type FoodItem = z.infer<typeof FoodItemSchema>;
 

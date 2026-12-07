@@ -84,6 +84,11 @@ export async function addEntries(userId: string, day: string, meal: string, sour
     ) as t(name, portion, kcal, protein_g, carbs_g, fat_g, fiber_g)`;
 }
 
+export async function countEntries(userId: string, day: string): Promise<number> {
+  const [r] = await sql<{ n: string }>`select count(*) as n from food_entries where user_id = ${userId} and day = ${day}`;
+  return num(r?.n);
+}
+
 export async function deleteEntry(userId: string, id: number) {
   await sql`delete from food_entries where id = ${id} and user_id = ${userId}`;
 }

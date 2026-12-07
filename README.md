@@ -57,6 +57,32 @@ paused project can be resumed from the dashboard with no data lost.
 Google blocks sign-in inside some apps' built-in browsers (for example when a link is opened
 from Instagram). If that happens, open the site in Safari or Chrome.
 
+## Security
+
+**Built into the code**
+- **Sign-in:** Google only, through Supabase. Every page and API route checks the session.
+- **Your data stays yours:** every database query is filtered by the signed-in user's id, and
+  Row Level Security blocks Supabase's public API from the tables entirely.
+- **Input checks:** every request body is validated with Zod; SQL always uses parameters, so
+  SQL injection isn't possible.
+- **Prompt injection:** user text is fenced off as data and the AI is told never to follow
+  instructions inside it. Its answer must match a fixed JSON shape, numbers are clamped, and
+  links, emails and markup are stripped before anything is shown or cached. React also
+  escapes all text, so AI output can never run as code.
+- **Abuse limits:** 25 AI estimates per user per day (failed calls don't count), 150 logged
+  items per day, 500 characters of text and 6 photos per estimate.
+- **Cross-site requests (CSRF):** data-changing requests from other websites are refused.
+- **Browser headers:** no framing by other sites, no MIME sniffing, HTTPS enforced, unused
+  device features (camera, microphone, location) switched off.
+- **Secrets:** only in `.env.local` (never committed) and Vercel's environment variables.
+
+**Account settings worth turning on**
+- Anthropic console: set a **monthly spend limit**.
+- GitHub: enable **Dependabot alerts** (Settings, Code security).
+- Vercel: **Firewall** tab, turn on Bot protection; use **Attack Challenge Mode** if you're
+  ever flooded with traffic.
+- Supabase: keep only the Google provider enabled.
+
 ## Project map
 ```
 proxy.ts                  Runs before each page: refreshes login, guards private pages
@@ -77,6 +103,7 @@ app/
     weight/               Save a weigh-in
 components/               UI pieces (client components are marked "use client")
 lib/
+  drafts.ts               Keeps unsaved text, photos and form changes through tab switches
   nutrition.ts            Calorie & macro targets (Mifflin-St Jeor), on-target bands
   insights.ts             Day score, coaching text, snack ideas, streaks, badges
   plan.ts                 Meal-plan templates and portion scaling

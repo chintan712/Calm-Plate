@@ -6,6 +6,22 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC_PATHS = ["/", "/login", "/auth"];
 
 export async function updateSession(request: NextRequest) {
+  // Only our own pages may change data. A request from another website (for example a page
+  // trying to post food or sign someone out behind their back) is refused.
+  if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+    const origin = request.headers.get("origin");
+    let originHost = "";
+    try {
+      originHost = origin ? new URL(origin).host : "";
+    } catch {
+      originHost = "invalid";
+    }
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? request.nextUrl.host;
+    if (originHost && originHost !== host && originHost !== request.nextUrl.host) {
+      return NextResponse.json({ error: "Request blocked." }, { status: 403 });
+    }
+  }
+
   // If Supabase doesn't recognise our callback address it falls back to the Site URL ("/"),
   // with the sign-in code attached. Forward any such code to /auth/callback so it isn't lost.
   const params = request.nextUrl.searchParams;
