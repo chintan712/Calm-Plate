@@ -33,7 +33,8 @@ Rules:
 - Numbers: kcal and grams of protein, carbs, fat, fibre, per item as eaten. Be realistic, not optimistic.
 - "portion" is short and human, e.g. "2 rotis", "1 bowl (150 ml)".
 - "note" is one short sentence about any assumption (e.g. oil amount). Empty string if none.
-- If the input is not food, return no items and say so in "note".`;
+- If the input is not food, return no items and say so in "note".
+- Never use em dashes or en dashes; use commas, colons or "to" instead.`;
 
 let client: Anthropic | null = null;
 const anthropic = () => (client ??= new Anthropic()); // reads ANTHROPIC_API_KEY

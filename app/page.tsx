@@ -10,7 +10,7 @@ export default async function Landing() {
     <main className={styles.wrap}>
       <section className={styles.hero}>
         <div className={styles.copy}>
-          <span className="pill">Gain, lose or maintain — at your pace</span>
+          <span className="pill">Gain, lose or maintain, at your pace</span>
           <h1 className={styles.title}>Eat calmly. Track gently. Reach your goal.</h1>
           <p className={styles.lede}>
             Describe a meal or snap a few photos. Calm Plate estimates calories, protein and more, keeps your daily log,
@@ -20,7 +20,7 @@ export default async function Landing() {
             <Link className="btn primary" href="/login">
               Start for free
             </Link>
-            <span className="tiny">No password needed — sign in with an email link.</span>
+            <span className="tiny">No password needed. Sign in with Google.</span>
           </div>
         </div>
         <div className={styles.art} aria-hidden="true">
@@ -40,7 +40,7 @@ export default async function Landing() {
         {[
           ["Snap or type", "Several photos at once, or a quick note like “2 rotis and dal”."],
           ["Your goal, your numbers", "Targets for calories, protein, carbs, fat and fibre, set for gaining, losing or maintaining."],
-          ["Kind progress", "Streaks, a weight journey, badges and a daily nudge — never guilt."],
+          ["Kind progress", "Streaks, a weight journey, badges and a daily nudge. Never guilt."],
           ["Meal plans", "Veg, non-veg or vegan day plans, sized to your calorie goal."],
         ].map(([h, p]) => (
           <div className="card" key={h}>

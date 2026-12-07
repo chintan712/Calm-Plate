@@ -6,6 +6,23 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC_PATHS = ["/", "/login", "/auth"];
 
 export async function updateSession(request: NextRequest) {
+  // If Supabase doesn't recognise our callback address it falls back to the Site URL ("/"),
+  // with the sign-in code attached. Forward any such code to /auth/callback so it isn't lost.
+  const params = request.nextUrl.searchParams;
+  if (!request.nextUrl.pathname.startsWith("/auth/")) {
+    if (params.has("code") || params.has("token_hash")) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/auth/callback";
+      return NextResponse.redirect(url);
+    }
+    if (params.has("error_code")) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      url.search = `?error=${encodeURIComponent(params.get("error_code")!)}`;
+      return NextResponse.redirect(url);
+    }
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {

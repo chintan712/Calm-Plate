@@ -1,4 +1,4 @@
-/* Calm Plate — soft sage, mist blue and lavender on warm sand.
+/* Calm Plate: soft sage, mist blue and lavender on warm sand.
    Everything is driven by these tokens; dark mode swaps them. */
 :root {
   --bg: #f5f2ec;
@@ -61,7 +61,7 @@ h3 { font-size: 18px; }
 p { margin: 0; }
 a { color: var(--sage-deep); }
 
-/* Slow, drifting colour clouds behind everything — the "breathing room" of the app. */
+/* Slow, drifting colour clouds behind everything: the "breathing room" of the app. */
 .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .sky i { position: absolute; width: 55vmax; height: 55vmax; border-radius: 50%; filter: blur(80px); opacity: 0.45; animation: drift 38s ease-in-out infinite alternate; }
 .sky i:nth-child(1) { background: var(--sage-soft); top: -20vmax; left: -15vmax; }

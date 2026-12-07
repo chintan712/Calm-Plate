@@ -13,7 +13,7 @@ export default async function SettingsPage() {
       <div className="spread">
         <div>
           <h1>Goals & details</h1>
-          <p className="muted" style={{ marginTop: 4 }}>Change anything — your targets update instantly.</p>
+          <p className="muted" style={{ marginTop: 4 }}>Change anything and your targets update instantly.</p>
         </div>
         <form action="/auth/signout" method="post">
           <button className="ghost">Sign out</button>

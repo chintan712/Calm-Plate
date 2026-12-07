@@ -17,7 +17,7 @@ export default function FoodLog({ entries }: { entries: Entry[] }) {
   }
 
   if (!entries.length) {
-    return <p className="muted small" style={{ paddingTop: 8 }}>Your plate is empty for this day. Add your first meal above — even a cup of chai counts.</p>;
+    return <p className="muted small" style={{ paddingTop: 8 }}>Your plate is empty for this day. Add your first meal above. Even a cup of chai counts.</p>;
   }
 
   return (

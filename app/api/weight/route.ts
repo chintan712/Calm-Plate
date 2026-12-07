@@ -1,4 +1,4 @@
-// POST /api/weight — log a weigh-in for a day (one per day; re-logging replaces it).
+// POST /api/weight: log a weigh-in for a day (one per day; re-logging replaces it).
 import { currentUserId, jsonError } from "@/lib/auth";
 import { saveWeight } from "@/lib/data";
 import { WeightSchema } from "@/lib/validate";

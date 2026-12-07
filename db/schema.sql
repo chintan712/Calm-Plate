@@ -1,4 +1,4 @@
--- Calm Plate — database schema (Supabase Postgres)
+-- Calm Plate: database schema (Supabase Postgres)
 -- Run once: paste into Supabase → SQL Editor → Run   (or: node --env-file=.env.local scripts/setup-db.mjs)
 -- user_id is the Supabase Auth user id (a uuid). These tables live in the "public" schema
 -- and are only reached by the app's server (never directly from the browser).

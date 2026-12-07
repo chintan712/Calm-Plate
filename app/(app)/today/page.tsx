@@ -1,5 +1,5 @@
 // The main screen. A Server Component: it reads the database directly and computes
-// targets, totals, streak and coaching on the server — the browser just displays it.
+// targets, totals, streak and coaching on the server. The browser just displays it.
 import Link from "next/link";
 import { requireUserId } from "@/lib/auth";
 import { getEntries, getLatestWeight, getLoggedDays, getProfile } from "@/lib/data";

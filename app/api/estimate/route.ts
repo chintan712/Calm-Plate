@@ -1,10 +1,10 @@
-// POST /api/estimate — the one AI call. Returns items for the user to review; nothing is saved yet.
+// POST /api/estimate: the one AI call. Returns items for the user to review; nothing is saved yet.
 import { jsonError, currentUserId } from "@/lib/auth";
 import { cacheKey, estimateFood, type AiResult } from "@/lib/ai";
 import { bumpAiUsage, getCachedEstimate, getProfile, putCachedEstimate } from "@/lib/data";
 import { EstimateSchema } from "@/lib/validate";
 
-export const maxDuration = 30; // seconds — photos can take a little longer
+export const maxDuration = 30; // seconds; photos can take a little longer
 
 const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT || 25);
 
@@ -36,10 +36,10 @@ export async function POST(req: Request) {
   try {
     const result = await estimateFood(text, images, diet);
     const clean: AiResult = {
-      note: result.note.slice(0, 240),
+      note: noDash(result.note).slice(0, 240),
       items: result.items.slice(0, 20).map((i) => ({
-        name: i.name.slice(0, 80),
-        portion: i.portion.slice(0, 60),
+        name: noDash(i.name).slice(0, 80),
+        portion: noDash(i.portion).slice(0, 60),
         kcal: clamp(i.kcal, 4000),
         protein: clamp(i.protein, 400),
         carbs: clamp(i.carbs, 600),
@@ -55,4 +55,6 @@ export async function POST(req: Request) {
   }
 }
 
+// No long dashes in the UI: em dashes (\u2014) between words become commas, en dashes (\u2013) in ranges become hyphens.
+const noDash = (s: string) => s.replace(/\s+[\u2014\u2013]\s+/g, ", ").replace(/[\u2014\u2013]/g, "-");
 const clamp = (v: number, max: number) => Math.round(Math.min(Math.max(Number(v) || 0, 0), max) * 10) / 10;

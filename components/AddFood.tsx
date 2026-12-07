@@ -11,7 +11,7 @@ type Photo = { url: string; b64: string };
 type Draft = Item & { key: string; factor: number };
 
 const MAX_PHOTOS = 6;
-const MAX_SIDE = 1024; // px — plenty for recognising food, and keeps AI image costs low
+const MAX_SIDE = 1024; // px: plenty for recognising food, and keeps AI image costs low
 
 /** Shrink a photo in the browser and return base64 JPEG (without the data: prefix). */
 function shrink(file: File): Promise<Photo | null> {
@@ -65,7 +65,7 @@ export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal
     setError("");
     const room = MAX_PHOTOS - photos.length;
     const list = Array.from(files).slice(0, room);
-    if (files.length > room) setError(`Up to ${MAX_PHOTOS} photos per meal — the first ${room} were added.`);
+    if (files.length > room) setError(`Up to ${MAX_PHOTOS} photos per meal. The first ${room} were added.`);
     const shrunk = (await Promise.all(list.map(shrink))).filter((p): p is Photo => p !== null);
     if (shrunk.length < list.length) setError("One photo couldn’t be read. iPhone HEIC photos may need to be JPG.");
     setPhotos((p) => [...p, ...shrunk]);
@@ -202,7 +202,7 @@ export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal
             <span className="num" style={{ fontWeight: 800 }}>{Math.round(reviewTotal).toLocaleString()} kcal</span>
           </div>
           {note && <p className="tiny">{note}</p>}
-          {source === "cache" && <p className="tiny">Instant estimate — this meal was recognised from before.</p>}
+          {source === "cache" && <p className="tiny">Instant estimate: this meal was recognised from before.</p>}
           {drafts.map((d) => (
             <div className={styles.rItem} key={d.key}>
               <div>
@@ -226,7 +226,7 @@ export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal
               />
             </div>
           ))}
-          {!drafts.length && <p className="tiny">Nothing here yet — add an item below.</p>}
+          {!drafts.length && <p className="tiny">Nothing here yet. Add an item below.</p>}
 
           <form onSubmit={addManual} className="row" style={{ gap: 8 }}>
             <input placeholder="Item" value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} style={{ flex: "2 1 140px" }} />

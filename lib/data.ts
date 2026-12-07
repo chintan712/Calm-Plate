@@ -1,5 +1,5 @@
 // All database reads/writes live here, so pages and API routes stay small.
-// Every query is scoped by user_id — a user can only ever touch their own rows.
+// Every query is scoped by user_id, so a user can only ever touch their own rows.
 import { num, sql } from "./db";
 import type { Profile, Totals } from "./nutrition";
 import type { FoodItem } from "./validate";

@@ -1,6 +1,6 @@
 "use client";
 // Used for onboarding and settings. Shows the calorie goal live as you change things,
-// using the same pure functions the server uses (lib/nutrition.ts) — no request needed.
+// using the same pure functions the server uses (lib/nutrition.ts), so no request is needed.
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTIVITY, healthyRange, targetsFor, weeksToGoal, type Profile } from "@/lib/nutrition";
@@ -146,7 +146,7 @@ export default function ProfileForm({ initial, mode }: { initial: Initial; mode:
           Daily activity
           <select value={f.activity} onChange={(e) => set("activity", Number(e.target.value))}>
             {ACTIVITY.map((a) => (
-              <option key={a.value} value={a.value}>{a.label} — {a.hint}</option>
+              <option key={a.value} value={a.value}>{a.label} ({a.hint})</option>
             ))}
           </select>
         </label>
@@ -181,7 +181,7 @@ export default function ProfileForm({ initial, mode }: { initial: Initial; mode:
       <div className="card stack" style={{ position: "sticky", top: 16 }}>
         <span className="tiny">Your daily goal</span>
         <div style={{ fontFamily: "var(--font-head)", fontSize: "clamp(44px,7vw,60px)", fontWeight: 700, color: "var(--sage-deep)", lineHeight: 1 }} className="num">
-          {preview ? preview.t.kcal.toLocaleString() : "—"} <span style={{ fontSize: 20 }}>kcal</span>
+          {preview ? preview.t.kcal.toLocaleString() : "…"} <span style={{ fontSize: 20 }}>kcal</span>
         </div>
         {preview && (
           <>
@@ -199,7 +199,7 @@ export default function ProfileForm({ initial, mode }: { initial: Initial; mode:
             </p>
             {preview.t.floorApplied && <p className="small" style={{ color: "var(--peach)" }}>We kept your goal at a safe minimum, so the pace will be a little slower.</p>}
             <p className="tiny">
-              BMI {preview.t.bmi.toFixed(1)} · healthy weight for your height: {preview.range.min.toFixed(0)}–{preview.range.max.toFixed(0)} kg
+              BMI {preview.t.bmi.toFixed(1)} · healthy weight for your height: {preview.range.min.toFixed(0)} to {preview.range.max.toFixed(0)} kg
             </p>
           </>
         )}

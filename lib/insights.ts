@@ -3,7 +3,7 @@ import { addDays } from "./dates";
 import { isOnTarget, onTargetBand, type Diet, type Goal, type Targets, type Totals } from "./nutrition";
 
 export type Insight = {
-  score: number; // 1–10
+  score: number; // 1 to 10
   mood: "start" | "building" | "great" | "over";
   headline: string;
   notes: string[];
@@ -15,7 +15,7 @@ type Idea = { text: string; kcal: number; protein: number; diets: Diet[] };
 // Quick foods to close a gap. Values are approximate.
 const IDEAS: Idea[] = [
   { text: "A glass of milk with a banana", kcal: 255, protein: 9, diets: ["veg", "nonveg"] },
-  { text: "Banana–peanut butter shake (soy milk)", kcal: 330, protein: 13, diets: ["vegan"] },
+  { text: "Banana and peanut butter shake (soy milk)", kcal: 330, protein: 13, diets: ["vegan"] },
   { text: "A handful of mixed nuts (30 g)", kcal: 175, protein: 5, diets: ["veg", "nonveg", "vegan"] },
   { text: "Bowl of thick curd with honey", kcal: 160, protein: 9, diets: ["veg", "nonveg"] },
   { text: "Paneer tikka, 100 g", kcal: 280, protein: 18, diets: ["veg", "nonveg"] },
@@ -57,7 +57,7 @@ export function assessDay(goal: Goal, diet: Diet, t: Totals, target: Targets, is
     return {
       score: 1,
       mood: "start",
-      headline: isToday ? "A fresh day — log your first meal when you’re ready." : "Nothing was logged on this day.",
+      headline: isToday ? "A fresh day. Log your first meal when you’re ready." : "Nothing was logged on this day.",
       notes: [],
       suggestion: null,
     };
@@ -71,9 +71,9 @@ export function assessDay(goal: Goal, diet: Diet, t: Totals, target: Targets, is
   const score = Math.max(1, Math.min(10, Math.round(kcalPts + 3 * Math.min(proteinPct, 1) + Math.min(t.fiber / target.fiber, 1))));
 
   // Notes in plain language.
-  if (proteinPct >= 0.9) notes.push("Protein is on track — that’s what turns food into strength.");
+  if (proteinPct >= 0.9) notes.push("Protein is on track. That’s what turns food into strength.");
   else notes.push(`Protein is at ${Math.round(t.protein)} of ${target.protein} g.`);
-  if (t.fiber >= target.fiber * 0.8) notes.push("Good fibre today — your gut will thank you.");
+  if (t.fiber >= target.fiber * 0.8) notes.push("Good fibre today. Your gut will thank you.");
   else if (!isToday || hour >= 17) notes.push("Fibre is low; add fruit, salad, dal or whole grains.");
 
   const kcalLeft = target.kcal - t.kcal;
@@ -83,18 +83,18 @@ export function assessDay(goal: Goal, diet: Diet, t: Totals, target: Targets, is
     mood = "over";
     headline =
       goal === "lose"
-        ? "A little over today — that’s okay. One day doesn’t undo a week."
+        ? "A little over today, and that’s okay. One day doesn’t undo a week."
         : "Above your usual today. Tomorrow is a fresh start.";
   } else if (goal === "gain" && t.kcal > band.high) {
     mood = "great";
-    headline = "Past your goal today — plenty of fuel. Keep portions comfortable, not stuffed.";
+    headline = "Past your goal today, with plenty of fuel. Keep portions comfortable, not stuffed.";
   } else if (isOnTarget(goal, t.kcal, target.kcal)) {
     mood = "great";
-    headline = goal === "gain" ? "Goal reached — your body has what it needs to grow." : "Right in your target zone. Lovely work.";
+    headline = goal === "gain" ? "Goal reached. Your body has what it needs to grow." : "Right in your target zone. Lovely work.";
   } else {
     mood = "building";
     headline = isToday
-      ? `${Math.round(kcalLeft).toLocaleString()} kcal to go — ${Math.round(kcalPct * 100)}% of the way there.`
+      ? `${Math.round(kcalLeft).toLocaleString()} kcal to go. You’re ${Math.round(kcalPct * 100)}% of the way there.`
       : `Ended at ${Math.round(kcalPct * 100)}% of the goal.`;
   }
 
@@ -147,7 +147,7 @@ const LINES: Record<Goal, string[]> = {
   gain: [
     "Small, regular meals add up. Every bite today is building tomorrow.",
     "Gaining is patient work. You’re giving your body something to build with.",
-    "Add a little ghee, a handful of nuts, a glass of milk — easy wins.",
+    "Add a little ghee, a handful of nuts, a glass of milk. Easy wins.",
     "Strength grows quietly. Keep showing up for your plate.",
   ],
   lose: [
@@ -157,7 +157,7 @@ const LINES: Record<Goal, string[]> = {
     "Progress isn’t a straight line. Trust the weekly trend, not one morning.",
   ],
   maintain: [
-    "Balance is a skill — and you’re practising it every day.",
+    "Balance is a skill, and you’re practising it every day.",
     "Steady meals, steady energy, steady you.",
     "Listening to hunger and fullness is the whole game.",
   ],

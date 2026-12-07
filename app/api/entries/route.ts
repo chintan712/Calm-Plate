@@ -1,5 +1,5 @@
-// POST /api/entries  — save reviewed items to a day
-// DELETE /api/entries?id=123 — remove one item
+// POST /api/entries: save reviewed items to a day
+// DELETE /api/entries?id=123: remove one item
 import { currentUserId, jsonError } from "@/lib/auth";
 import { addEntries, deleteEntry } from "@/lib/data";
 import { NewEntriesSchema } from "@/lib/validate";

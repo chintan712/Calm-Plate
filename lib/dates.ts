@@ -46,7 +46,7 @@ export function labelDay(day: string, today: string, style: "long" | "short" = "
   });
 }
 
-/** Hour of day in the user's zone — used for "Good morning" and the default meal. */
+/** Hour of day in the user's zone, used for "Good morning" and the default meal. */
 export function hourIn(tz: string): number {
   return Number(
     new Intl.DateTimeFormat("en-US", { timeZone: safeTimeZone(tz), hour: "numeric", hourCycle: "h23" }).format(new Date()),

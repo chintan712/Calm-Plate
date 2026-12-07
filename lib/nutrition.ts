@@ -1,4 +1,4 @@
-// Pure functions — no database, no AI. Everything here runs on your server for free.
+// Pure functions: no database, no AI. Everything here runs on your server for free.
 
 export type Goal = "gain" | "lose" | "maintain";
 export type Pace = "gentle" | "steady" | "faster";
@@ -31,8 +31,8 @@ export type Targets = Totals & {
 
 export const ACTIVITY = [
   { value: 1.2, label: "Mostly sitting", hint: "Desk work, little walking" },
-  { value: 1.375, label: "Lightly active", hint: "Walks, housework, 1–3 light workouts" },
-  { value: 1.55, label: "Moderately active", hint: "Exercise 3–5 days a week" },
+  { value: 1.375, label: "Lightly active", hint: "Walks, housework, 1 to 3 light workouts" },
+  { value: 1.55, label: "Moderately active", hint: "Exercise 3 to 5 days a week" },
   { value: 1.725, label: "Very active", hint: "Hard exercise most days" },
 ] as const;
 
@@ -56,7 +56,7 @@ export function healthyRange(heightCm: number) {
   return { min: 18.5 * m2, max: 24.9 * m2 };
 }
 
-/** Mifflin-St Jeor — the most accurate simple formula for resting energy use. */
+/** Mifflin-St Jeor: the most accurate simple formula for resting energy use. */
 export function bmrOf(p: Pick<Profile, "sex" | "age" | "heightCm">, weightKg: number) {
   return 10 * weightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === "male" ? 5 : -161);
 }

@@ -1,59 +1,49 @@
 "use client";
-import { useState } from "react";
+// Sign-in is Google only: no passwords, no emails to send, no SMTP.
+// Clicking the button sends the browser to Google, then back to /auth/callback.
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
-export default function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
-  const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+export default function LoginForm() {
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const supabase = createClient();
-  const redirectTo = () => `${window.location.origin}/auth/callback`;
 
-  async function sendLink(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    setState("sending");
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: { emailRedirectTo: redirectTo(), shouldCreateUser: true },
-    });
-    if (error) {
-      setError(error.message);
-      setState("idle");
-    } else setState("sent");
-  }
+  // Supabase can report problems in the URL hash (#error_description=...).
+  useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const msg = hash.get("error_description");
+    if (msg) {
+      setError(msg.replace(/\+/g, " "));
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }, []);
 
   async function google() {
-    await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: redirectTo() } });
-  }
-
-  if (state === "sent") {
-    return (
-      <div className="stack" style={{ gap: 10 }}>
-        <span className="pill">Check your inbox</span>
-        <p>
-          We sent a sign-in link to <strong>{email}</strong>. Open it on this device to continue.
-        </p>
-        <button className="ghost" onClick={() => setState("idle")}>Use a different email</button>
-      </div>
-    );
+    setBusy(true);
+    setError("");
+    const { error } = await createClient().auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+        queryParams: { prompt: "select_account" }, // let people pick which Google account
+      },
+    });
+    // On success the browser has already left for Google, so we only get here on an error.
+    if (error) {
+      setError(error.message);
+      setBusy(false);
+    }
   }
 
   return (
-    <form onSubmit={sendLink} className="stack" style={{ gap: 12 }}>
-      <label className="field">
-        Email
-        <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-      </label>
-      <button className="primary" disabled={state === "sending"}>
-        {state === "sending" ? "Sending…" : "Email me a sign-in link"}
+    <div className="stack" style={{ gap: 12 }}>
+      <button className="primary" onClick={google} disabled={busy} style={{ minHeight: 52 }}>
+        {busy ? "Opening Google…" : "Continue with Google"}
       </button>
-      {googleEnabled && (
-        <button type="button" onClick={google}>
-          Continue with Google
-        </button>
-      )}
+      <p className="tiny" style={{ textAlign: "center" }}>
+        We only use your name and email from Google to create your account.
+      </p>
       {error && <p className="error small">{error}</p>}
-    </form>
+    </div>
   );
 }

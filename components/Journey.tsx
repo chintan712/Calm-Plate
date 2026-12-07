@@ -12,7 +12,7 @@ export default function Journey({ profile, currentKg, weeksLeft }: { profile: Pr
         <h3>Your steady zone</h3>
         <p className="small muted" style={{ marginTop: 4 }}>
           {goal === "maintain"
-            ? `Now ${currentKg.toFixed(1)} kg — ${Math.abs(diff) < 1 ? "holding steady. Lovely." : `${diff > 0 ? "+" : ""}${diff.toFixed(1)} kg since you started.`}`
+            ? `Now ${currentKg.toFixed(1)} kg. ${Math.abs(diff) < 1 ? "holding steady. Lovely." : `${diff > 0 ? "+" : ""}${diff.toFixed(1)} kg since you started.`}`
             : "Add a target weight in Settings to see your journey."}
         </p>
       </div>
@@ -42,7 +42,7 @@ export default function Journey({ profile, currentKg, weeksLeft }: { profile: Pr
       <p className="small" style={{ marginTop: 10 }}>
         {reached
           ? "You reached your goal. Set a new one, or switch to Maintain to hold it."
-          : `${remaining.toFixed(1)} kg to ${goal === "gain" ? "gain" : "lose"}${weeksLeft ? ` — about ${weeksLeft} weeks at your pace` : ""}. ${done !== 0 && Math.sign(done) === Math.sign(total) ? `You’ve already ${goal === "gain" ? "gained" : "lost"} ${Math.abs(done).toFixed(1)} kg.` : ""}`}
+          : `${remaining.toFixed(1)} kg to ${goal === "gain" ? "gain" : "lose"}${weeksLeft ? `, about ${weeksLeft} weeks at your pace` : ""}. ${done !== 0 && Math.sign(done) === Math.sign(total) ? `You’ve already ${goal === "gain" ? "gained" : "lost"} ${Math.abs(done).toFixed(1)} kg.` : ""}`}
       </p>
     </div>
   );

@@ -2,7 +2,7 @@ import postgres from "postgres";
 
 // Supabase Postgres via its connection pooler (Supavisor, "Transaction" mode, port 6543).
 // That mode suits Vercel's short-lived serverless functions, but it doesn't support
-// prepared statements — hence `prepare: false`.
+// prepared statements, hence `prepare: false`.
 //
 // The client is created once per server instance and reused across requests.
 let client: postgres.Sql | null = null;
@@ -14,7 +14,7 @@ function db() {
     client = postgres(url, {
       prepare: false,
       max: 5, // a few connections per function instance is plenty
-      idle_timeout: 20, // seconds — release idle connections quickly
+      idle_timeout: 20, // seconds; release idle connections quickly
       connect_timeout: 10,
     });
   }
@@ -35,5 +35,5 @@ export async function sql<T = Record<string, unknown>>(
   return rows as unknown as T[];
 }
 
-/** Postgres `numeric` and `bigint` columns arrive as strings — turn them into numbers. */
+/** Postgres `numeric` and `bigint` columns arrive as strings, so turn them into numbers. */
 export const num = (v: unknown): number => (v == null ? 0 : Number(v));

@@ -4,9 +4,9 @@ A calm, goal-based food tracker. Describe a meal or add up to 6 photos → Claud
 calories and macros → you adjust portions → it's saved to your day. Works for **gaining,
 losing or maintaining** weight.
 
-**Stack:** Next.js 16 (App Router) on Vercel · Supabase for both login (email magic link,
-optional Google) and the Postgres database · Anthropic API (only for food estimates).
-Everything runs on free plans.
+**Stack:** Next.js 16 (App Router) on Vercel · Supabase for Google sign-in and the Postgres
+database · Anthropic API (only for food estimates). Everything runs on free plans, and there
+are no passwords or emails to send, so no SMTP setup is needed.
 
 ## How AI credits are kept low
 - **One** AI call type: `/api/estimate`. Targets, totals, day score, coaching tips, streaks,
@@ -26,15 +26,22 @@ Everything runs on free plans.
    - In **Authentication → URL Configuration** set:
      - Site URL: `http://localhost:3000` (later your Vercel URL)
      - Redirect URLs: `http://localhost:3000/auth/callback`, `https://YOUR-APP.vercel.app/auth/callback`
-3. **Anthropic:** create an API key at console.anthropic.com.
-4. `cp .env.example .env.local` and fill in the values.
-5. **Create tables:** paste `db/schema.sql` into Supabase → **SQL Editor** → Run
+3. **Google sign-in** (one time):
+   - In Supabase → **Authentication → Sign In / Providers → Google**, copy the **Callback URL**
+     shown there (`https://YOUR-PROJECT.supabase.co/auth/v1/callback`).
+   - At console.cloud.google.com: create a project, set up the **OAuth consent screen**
+     (External, app name "Calm Plate", your support email), then **Create credentials →
+     OAuth client ID → Web application**. Under **Authorized redirect URIs** paste the
+     Supabase callback URL. Copy the **Client ID** and **Client secret**.
+   - Back in Supabase, turn Google **on** and paste the Client ID and secret. Save.
+   - Turn the **Email** provider **off** so accounts can only be created with Google.
+   - In Google's consent screen, **Publish** the app (move it out of "Testing"), otherwise
+     only listed test users can sign in. Basic sign-in (name and email) needs no review.
+4. **Anthropic:** create an API key at console.anthropic.com.
+5. `cp .env.example .env.local` and fill in the values.
+6. **Create tables:** paste `db/schema.sql` into Supabase → **SQL Editor** → Run
    (or run `node --env-file=.env.local scripts/setup-db.mjs`).
-6. `npm run dev` → http://localhost:3000
-
-### Optional: Google sign-in
-Supabase → Authentication → Providers → Google (add your Google OAuth client), then set
-`NEXT_PUBLIC_GOOGLE_AUTH=1`.
+7. `npm run dev` → http://localhost:3000
 
 ## Deploy to Vercel
 1. Push this folder to a GitHub repo.
@@ -47,15 +54,15 @@ Supabase → Authentication → Providers → Google (add your Google OAuth clie
 You get a warning email first; opening the project in the dashboard keeps it awake, and a
 paused project can be resumed from the dashboard with no data lost.
 
-Supabase's built-in email sender is rate-limited (a few emails per hour). For real users,
-connect a free SMTP provider (e.g. Resend) under Authentication → Emails → SMTP settings.
+Google blocks sign-in inside some apps' built-in browsers (for example when a link is opened
+from Instagram). If that happens, open the site in Safari or Chrome.
 
 ## Project map
 ```
 proxy.ts                  Runs before each page: refreshes login, guards private pages
 app/
   page.tsx                Landing page
-  login/                  Magic-link sign-in
+  login/                  Google sign-in
   auth/callback|signout   Finish sign-in / sign out
   onboarding/             First-time goal setup
   (app)/                  Signed-in area (shared nav)

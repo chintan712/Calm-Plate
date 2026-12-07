@@ -8,19 +8,19 @@ const DIET_NAME = { veg: "vegetarian", nonveg: "non-vegetarian", vegan: "vegan" 
 
 const TIPS = {
   gain: [
-    "Eat every 2½–3 hours; six smaller meals are easier than three big ones.",
+    "Eat every 2½ to 3 hours; six smaller meals are easier than three big ones.",
     "Add calories without volume: ghee on dal, nuts on poha, milk in oats.",
     "Drink water between meals rather than with them so you don’t fill up early.",
-    "Do strength exercise 2–3 times a week so the gain is muscle, not only fat.",
+    "Do strength exercise 2 or 3 times a week so the gain is muscle, not only fat.",
   ],
   lose: [
-    "Start meals with salad or soup — it fills you up with few calories.",
+    "Start meals with salad or soup. It fills you up with few calories.",
     "Keep protein in every meal; it keeps you full and protects muscle.",
     "Go easy on oil, sugar and fried snacks; they add up fastest.",
-    "A 15–20 minute walk after meals helps more than you’d think.",
+    "A 15 to 20 minute walk after meals helps more than you’d think.",
   ],
   maintain: [
-    "Keep meal times regular — it steadies hunger.",
+    "Keep meal times regular. It steadies hunger.",
     "Half the plate vegetables, a quarter protein, a quarter grains.",
     "Weigh in once a week; small swings of 1 kg are normal water changes.",
   ],
@@ -39,7 +39,7 @@ export default async function PlanPage() {
       <div>
         <h1>Your {DIET_NAME[profile.diet]} day plan</h1>
         <p className="muted" style={{ marginTop: 4 }}>
-          Sized for {t.kcal.toLocaleString()} kcal and about {t.protein} g protein. Pick one option per meal — portions are already scaled to your goal.
+          Sized for {t.kcal.toLocaleString()} kcal and about {t.protein} g protein. Pick one option per meal. Portions are already scaled to your goal.
         </p>
       </div>
 
@@ -73,7 +73,7 @@ export default async function PlanPage() {
         </ul>
         {proteinEst < t.protein * 0.85 && (
           <p className="small" style={{ marginTop: 12 }}>
-            Choosing the first option at each meal gives about {proteinEst} g protein — add a protein-rich snack (curd, paneer, tofu, sprouts{profile.diet === "nonveg" ? ", eggs" : ""}) to reach {t.protein} g.
+            Choosing the first option at each meal gives about {proteinEst} g protein. Add a protein-rich snack (curd, paneer, tofu, sprouts{profile.diet === "nonveg" ? ", eggs" : ""}) to reach {t.protein} g.
           </p>
         )}
         {t.bmi < 17 || t.bmi > 35 ? (

@@ -1,4 +1,4 @@
-// PUT /api/profile — create or update goals and body details.
+// PUT /api/profile: create or update goals and body details.
 import { currentUserId, jsonError } from "@/lib/auth";
 import { saveProfile, saveWeight } from "@/lib/data";
 import { safeTimeZone, todayIn } from "@/lib/dates";

@@ -1,4 +1,4 @@
-// Diet plan built on the server from templates — no AI call.
+// Diet plan built on the server from templates, with no AI call.
 // Each meal slot gets a share of the daily calories; each option shows how much
 // bigger or smaller than its listed portion to make it so it fits.
 import type { Diet } from "./nutrition";

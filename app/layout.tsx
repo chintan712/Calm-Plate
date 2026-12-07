@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Calm Plate — gentle food & goal tracking",
+  title: "Calm Plate: gentle food and goal tracking",
   description: "Log meals by text or photo, see your calories and protein, and move calmly toward your weight goal.",
 };
 

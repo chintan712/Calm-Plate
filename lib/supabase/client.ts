@@ -1,5 +1,5 @@
 "use client";
-// Supabase client for the browser — used on the login page only.
+// Supabase client for the browser, used on the login page to start Google sign-in.
 import { createBrowserClient } from "@supabase/ssr";
 
 export function createClient() {

@@ -47,7 +47,7 @@ export default async function ProgressPage() {
 
   const stats = [
     { label: "Current streak", value: `${streak} day${streak === 1 ? "" : "s"}`, sub: `Best: ${best}` },
-    { label: "7-day average", value: last7.length ? `${Math.round(avg7).toLocaleString()} kcal` : "—", sub: `Goal ${target.kcal.toLocaleString()}` },
+    { label: "7-day average", value: last7.length ? `${Math.round(avg7).toLocaleString()} kcal` : "No logs yet", sub: `Goal ${target.kcal.toLocaleString()}` },
     { label: "Days in your zone", value: `${zoneDays} / ${totals.length || 0}`, sub: "last 30 days logged" },
     {
       label: profile.goal === "lose" ? "Weight lost" : profile.goal === "gain" ? "Weight gained" : "Weight change",
