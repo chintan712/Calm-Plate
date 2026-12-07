@@ -1,7 +1,7 @@
 // POST /api/estimate: the one AI call. Returns items for the user to review; nothing is saved yet.
 import { jsonError, currentUserId } from "@/lib/auth";
 import { cacheKey, estimateFood, type AiResult } from "@/lib/ai";
-import { bumpAiUsage, getCachedEstimate, getProfile, putCachedEstimate } from "@/lib/data";
+import { bumpAiUsage, getCachedEstimate, getProfile, putCachedEstimate, refundAiUsage } from "@/lib/data";
 import { EstimateSchema } from "@/lib/validate";
 
 export const maxDuration = 30; // seconds; photos can take a little longer
@@ -51,6 +51,7 @@ export async function POST(req: Request) {
     return Response.json({ ...clean, source: "ai", remaining: Math.max(0, DAILY_LIMIT - used) });
   } catch (err) {
     console.error("estimate failed", err);
+    await refundAiUsage(userId).catch(() => {});
     return jsonError("Couldn't estimate that right now. Try again, or add it manually.", 502);
   }
 }

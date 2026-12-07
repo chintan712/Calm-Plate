@@ -54,14 +54,23 @@ Food: ${text || "(see photos)"}`,
 
   const msg = await anthropic().messages.parse({
     model: MODEL,
-    max_tokens: 1000,
+    // Room for a long meal; you only pay for tokens actually used.
+    max_tokens: 3000,
+    // No "thinking" step: estimates don't need it, it costs extra, and it can use up
+    // the token budget before the answer is written (which leaves no estimate at all).
+    thinking: { type: "disabled" },
     system: SYSTEM,
     messages: [{ role: "user", content }],
     output_config: { format: zodOutputFormat(AiResult) },
   });
 
-  if (!msg.parsed_output) throw new Error("No estimate returned");
-  return msg.parsed_output;
+  if (msg.parsed_output) return msg.parsed_output;
+
+  // Explain exactly what came back, so the Vercel log shows the real cause.
+  const kinds = msg.content.map((b) => b.type).join(", ") || "none";
+  throw new Error(
+    `No estimate returned (stop_reason: ${msg.stop_reason}; content: ${kinds}; output tokens: ${msg.usage?.output_tokens ?? "?"})`,
+  );
 }
 
 /** Cache key for text-only requests: same words (ignoring case/spacing) → same answer. */

@@ -154,3 +154,8 @@ export async function bumpAiUsage(userId: string): Promise<number> {
     returning calls`;
   return r.calls;
 }
+
+/** Gives back one use when the AI call fails, so errors don't eat into the daily limit. */
+export async function refundAiUsage(userId: string) {
+  await sql`update ai_usage set calls = greatest(calls - 1, 0) where user_id = ${userId} and day = current_date`;
+}
