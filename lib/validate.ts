@@ -15,7 +15,7 @@ const n = (max: number) =>
 
 export const FoodItemSchema = z.object({
   name: z.string().trim().min(1, "Each item needs a name").transform((s) => s.slice(0, 80)),
-  portion: z.string().trim().default("").catch("").transform((s) => s.slice(0, 80)),
+  portion: z.string().trim().default("").catch("").transform((s) => s.slice(0, 160)),
   kcal: n(10000),
   protein: n(1000),
   carbs: n(1500),

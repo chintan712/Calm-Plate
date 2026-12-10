@@ -197,8 +197,9 @@ export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal
             maxLength={500}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && estimate()}
-            placeholder="e.g. 2 rotis with ghee, a bowl of dal, half bowl paneer sabzi and a glass of buttermilk"
+            placeholder={"One dish per line, e.g.\n2 rotis with ghee\na bowl of dal\na cup of milk, 2 slices bread"}
           />
+          <p className="tiny" style={{ marginTop: -6 }}>Put each dish on its own line. Everything on a line counts as one dish.</p>
           <div className={styles.photos}>
             {photos.map((p, i) => (
               <div className={styles.thumb} key={i}>

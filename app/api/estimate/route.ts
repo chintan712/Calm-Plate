@@ -39,7 +39,7 @@ export async function POST(req: Request) {
       note: clean(result.note).slice(0, 240),
       items: result.items.slice(0, 20).map((i) => ({
         name: clean(i.name).slice(0, 80) || "Food item",
-        portion: clean(i.portion).slice(0, 60),
+        portion: clean(i.portion).slice(0, 120),
         kcal: clamp(i.kcal, 4000),
         protein: clamp(i.protein, 400),
         carbs: clamp(i.carbs, 600),
