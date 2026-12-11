@@ -1,7 +1,9 @@
 // All database reads/writes live here, so pages and API routes stay small.
 // Every query is scoped by user_id, so a user can only ever touch their own rows.
 import { num, sql } from "./db";
+import type { Unit, UserFood } from "./foods";
 import type { Profile, Totals } from "./nutrition";
+import { cacheDel, cacheGet, cacheSet } from "./redis";
 import type { FoodItem } from "./validate";
 
 type ProfileRow = {
@@ -74,14 +76,70 @@ export async function getEntries(userId: string, day: string): Promise<Entry[]> 
 export async function addEntries(userId: string, day: string, meal: string, source: string, items: FoodItem[]) {
   // One round trip for any number of items: unnest() turns parallel arrays into rows.
   await sql`
-    insert into food_entries (user_id, day, meal, source, name, portion, kcal, protein_g, carbs_g, fat_g, fiber_g)
+    insert into food_entries (user_id, day, meal, source, name, portion, kcal, protein_g, carbs_g, fat_g, fiber_g, ingredients)
     select ${userId}, ${day}::date, ${meal}, ${source}, t.*
     from unnest(
       ${items.map((i) => i.name)}::text[], ${items.map((i) => i.portion)}::text[],
       ${items.map((i) => i.kcal)}::numeric[], ${items.map((i) => i.protein)}::numeric[],
       ${items.map((i) => i.carbs)}::numeric[], ${items.map((i) => i.fat)}::numeric[],
-      ${items.map((i) => i.fiber)}::numeric[]
-    ) as t(name, portion, kcal, protein_g, carbs_g, fat_g, fiber_g)`;
+      ${items.map((i) => i.fiber)}::numeric[],
+      ${items.map((i) => (i.ingredients?.length ? JSON.stringify(i.ingredients) : null))}::jsonb[]
+    ) as t(name, portion, kcal, protein_g, carbs_g, fat_g, fiber_g, ingredients)`;
+}
+
+/* ---------- each user's own food list (per unit), cached in Redis ---------- */
+
+const MAX_FOODS = 1000; // per user; the least used are dropped beyond this
+const FOODS_TTL = 60 * 60 * 24 * 7; // seconds; the cache is also cleared on every change
+const foodsCacheKey = (userId: string) => `calmplate:foods:v1:${userId}`;
+
+/** The user's saved foods, most used first. Redis when available, else Postgres (and fills Redis). */
+export async function getUserFoods(userId: string): Promise<UserFood[]> {
+  const cached = await cacheGet<UserFood[]>(foodsCacheKey(userId));
+  if (Array.isArray(cached)) return cached;
+  const rows = await sql<Record<string, string>>`
+    select food_key, name, unit, kcal, protein_g, carbs_g, fat_g, fiber_g from user_foods
+    where user_id = ${userId} order by uses desc, updated_at desc limit ${MAX_FOODS}`;
+  const foods: UserFood[] = rows.map((r) => ({
+    key: r.food_key,
+    name: r.name,
+    unit: r.unit as Unit,
+    kcal: num(r.kcal),
+    protein: num(r.protein_g),
+    carbs: num(r.carbs_g),
+    fat: num(r.fat_g),
+    fiber: num(r.fiber_g),
+  }));
+  await cacheSet(foodsCacheKey(userId), foods, FOODS_TTL);
+  return foods;
+}
+
+/** Learns from a saved meal: the latest values for a food and unit replace the older ones. */
+export async function saveUserFoods(userId: string, list: UserFood[]) {
+  // One row per food and unit (the last one wins), or the upsert would touch a row twice.
+  const foods = [...new Map(list.map((f) => [`${f.key}|${f.unit}`, f])).values()];
+  if (!foods.length) return;
+  await sql`
+    insert into user_foods (user_id, food_key, name, unit, kcal, protein_g, carbs_g, fat_g, fiber_g)
+    select ${userId}, t.*
+    from unnest(
+      ${foods.map((f) => f.key)}::text[], ${foods.map((f) => f.name)}::text[], ${foods.map((f) => f.unit)}::text[],
+      ${foods.map((f) => f.kcal)}::numeric[], ${foods.map((f) => f.protein)}::numeric[],
+      ${foods.map((f) => f.carbs)}::numeric[], ${foods.map((f) => f.fat)}::numeric[],
+      ${foods.map((f) => f.fiber)}::numeric[]
+    ) as t(food_key, name, unit, kcal, protein_g, carbs_g, fat_g, fiber_g)
+    on conflict (user_id, food_key, unit) do update set
+      name = excluded.name, kcal = excluded.kcal, protein_g = excluded.protein_g, carbs_g = excluded.carbs_g,
+      fat_g = excluded.fat_g, fiber_g = excluded.fiber_g, uses = user_foods.uses + 1, updated_at = now()`;
+  await sql`
+    delete from user_foods where user_id = ${userId} and id in (
+      select id from user_foods where user_id = ${userId} order by uses desc, updated_at desc offset ${MAX_FOODS})`;
+  await cacheDel(foodsCacheKey(userId));
+}
+
+export async function deleteUserFood(userId: string, key: string, unit: string) {
+  await sql`delete from user_foods where user_id = ${userId} and food_key = ${key} and unit = ${unit}`;
+  await cacheDel(foodsCacheKey(userId));
 }
 
 export async function countEntries(userId: string, day: string): Promise<number> {
@@ -140,10 +198,12 @@ export async function saveWeight(userId: string, day: string, weightKg: number) 
 
 /* ---------- AI cost controls ---------- */
 
-export async function getCachedEstimate(key: string): Promise<unknown | null> {
-  const [r] = await sql<{ result: unknown }>`
-    update ai_cache set hits = hits + 1 where key = ${key} returning result`;
-  return r?.result ?? null;
+/** Several cached answers in one round trip: key → result. */
+export async function getCachedEstimates(keys: string[]): Promise<Map<string, unknown>> {
+  if (!keys.length) return new Map();
+  const rows = await sql<{ key: string; result: unknown }>`
+    update ai_cache set hits = hits + 1 where key = any(${keys}::text[]) returning key, result`;
+  return new Map(rows.map((r) => [r.key, r.result]));
 }
 
 export async function putCachedEstimate(key: string, result: unknown) {

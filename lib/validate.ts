@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { MEAL_IDS } from "./meals";
 import { isDay } from "./dates";
+import { UNITS } from "./foods";
 
 export const DaySchema = z.string().refine(isDay, "Invalid date");
 
@@ -13,6 +14,22 @@ const n = (max: number) =>
     .catch(0)
     .transform((v) => Math.round(Math.min(Math.max(Number.isFinite(v) ? v : 0, 0), max) * 10) / 10);
 
+// One part of a dish ("2 roti"): nutrients are totals for qty. Saved so the user's own food list can learn from it.
+export const IngredientSchema = z.object({
+  food: z.string().trim().min(1).transform((s) => s.slice(0, 60)),
+  qty: z.coerce
+    .number()
+    .catch(1)
+    .transform((v) => (Number.isFinite(v) && v > 0 ? Math.min(Math.max(Math.round(v * 100) / 100, 0.01), 5000) : 1)),
+  unit: z.enum(UNITS).catch("serving"),
+  kcal: n(10000),
+  protein: n(1000),
+  carbs: n(1500),
+  fat: n(1000),
+  fiber: n(300),
+});
+export type Ingredient = z.infer<typeof IngredientSchema>;
+
 export const FoodItemSchema = z.object({
   name: z.string().trim().min(1, "Each item needs a name").transform((s) => s.slice(0, 80)),
   portion: z.string().trim().default("").catch("").transform((s) => s.slice(0, 160)),
@@ -21,7 +38,10 @@ export const FoodItemSchema = z.object({
   carbs: n(1500),
   fat: n(1000),
   fiber: n(300),
+  ingredients: z.array(IngredientSchema).max(15).optional().catch(undefined),
 });
+
+export const FoodRefSchema = z.object({ key: z.string().trim().min(1).max(60), unit: z.enum(UNITS) });
 export type FoodItem = z.infer<typeof FoodItemSchema>;
 
 export const NewEntriesSchema = z.object({

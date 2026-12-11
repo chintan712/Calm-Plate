@@ -11,10 +11,24 @@ are no passwords or emails to send, so no SMTP setup is needed.
 ## How AI credits are kept low
 - **One** AI call type: `/api/estimate`. Targets, totals, day score, coaching tips, streaks,
   badges and meal plans are all plain server code (`lib/`), free to run.
-- **Cache:** text-only descriptions are hashed; "2 rotis and dal" is only ever paid for once.
+- **Your own foods first:** every food you log is saved per unit ("roti" per piece, "milk" per
+  cup) in `user_foods`. Type one dish per line; a line made only of foods you've logged before
+  ("2 rotis", "a cup of milk, 2 slices bread") is worked out from your values with no AI call.
+  Edit or remove saved foods under Settings, My foods.
+- **Shared cache:** each text dish line is hashed; "2 rotis with ghee" is only ever paid for once.
+- **Fast lookups:** each user's food list is cached in Upstash Redis (optional, free tier). Without
+  it, the app reads the same list from Postgres.
 - **Daily cap** per user (`AI_DAILY_LIMIT`, default 25).
 - Photos are shrunk to 1024 px JPEG in the browser before upload.
-- Uses the cheapest model (`claude-haiku-5-5`) with structured output, max 1,000 tokens.
+- Uses the cheapest model (`claude-haiku-5-5`) with structured output. For more accurate
+  estimates at a higher cost, set `ANTHROPIC_MODEL` to a larger model such as `claude-sonnet-5-5`.
+
+## How estimates stay accurate
+- Claude lists each part of a dish with its amount (e.g. 2 piece roti, 1 tsp ghee) and the
+  server adds up the totals, so the sums are always exact.
+- It works out grams first, uses standard composition values (IFCT 2017, USDA) and a built-in
+  reference table of common home foods, and checks kcal against 4 x protein + 4 x carbs + 9 x fat.
+- Your own saved values for a food always win over its general estimate.
 
 ## Setup (≈15 minutes)
 
@@ -38,10 +52,16 @@ are no passwords or emails to send, so no SMTP setup is needed.
    - In Google's consent screen, **Publish** the app (move it out of "Testing"), otherwise
      only listed test users can sign in. Basic sign-in (name and email) needs no review.
 4. **Anthropic:** create an API key at console.anthropic.com.
-5. `cp .env.example .env.local` and fill in the values.
-6. **Create tables:** paste `db/schema.sql` into Supabase → **SQL Editor** → Run
-   (or run `node --env-file=.env.local scripts/setup-db.mjs`).
-7. `npm run dev` → http://localhost:3000
+5. **Upstash Redis (optional, free):** at upstash.com create a Redis database, open its
+   **REST API** section and copy `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+   (Adding Upstash through Vercel's Marketplace sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`
+   instead; both work.) Skip this and the app simply reads from Postgres.
+6. Create `.env.local` with `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+   `DATABASE_URL`, `ANTHROPIC_API_KEY` and, if you set up Upstash, its two values.
+7. **Create tables:** paste `db/schema.sql` into Supabase → **SQL Editor** → Run
+   (or run `node --env-file=.env.local scripts/setup-db.mjs`). Safe to run again after an
+   update: it only adds what's missing.
+8. `npm run dev` → http://localhost:3000
 
 ## Deploy to Vercel
 1. Push this folder to a GitHub repo.
@@ -97,8 +117,9 @@ app/
     plan/                 Meal plan scaled to your calories and diet
     settings/             Edit goals, sign out
   api/
-    estimate/             The ONLY AI call (cache → daily cap → Claude)
-    entries/              Save / delete food items
+    estimate/             The ONLY AI call (your foods → cache → daily cap → Claude)
+    entries/              Save / delete food items, learn your foods
+    foods/                Remove one of your saved foods
     profile/              Save goals
     weight/               Save a weigh-in
 components/               UI pieces (client components are marked "use client")
@@ -107,7 +128,9 @@ lib/
   nutrition.ts            Calorie & macro targets (Mifflin-St Jeor), on-target bands
   insights.ts             Day score, coaching text, snack ideas, streaks, badges
   plan.ts                 Meal-plan templates and portion scaling
-  ai.ts                   Anthropic call + cache key
+  ai.ts                   Anthropic call, reference values, cache key
+  foods.ts                Your food list: reading dish lines, per-unit maths
+  redis.ts                Optional Upstash Redis cache (REST)
   data.ts                 All SQL queries (always scoped to the user)
   validate.ts             Zod schemas for every request body
   db.ts                   Postgres connection (Supabase pooler, via postgres.js)

@@ -5,9 +5,22 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MEALS, type MealId } from "@/lib/meals";
 import { clearDraft, flushDraft, loadDraft, saveDraft } from "@/lib/drafts";
+import type { Ingredient } from "@/lib/validate";
 import styles from "./today.module.css";
 
-type Item = { name: string; portion: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number };
+// ingredients: what the dish is made of (totals per part); saving them teaches the user's own food list.
+// mine: worked out from the user's saved foods, with no AI call.
+type Item = {
+  name: string;
+  portion: string;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  ingredients?: Ingredient[];
+  mine?: boolean;
+};
 type Photo = { url: string; b64: string };
 type Draft = Item & { key: string; factor: number };
 // What gets kept while the user is away. Photos are stored once, as base64.
@@ -40,7 +53,20 @@ function shrink(file: File): Promise<Photo | null> {
   });
 }
 
+const r1 = (v: number) => Math.round(v * 10) / 10;
+// Amounts and nutrients scale together, so the per-unit values learned from them stay the same.
+const scaleIngredient = (g: Ingredient, f: number): Ingredient => ({
+  ...g,
+  qty: Math.round(g.qty * f * 100) / 100,
+  kcal: r1(g.kcal * f),
+  protein: r1(g.protein * f),
+  carbs: r1(g.carbs * f),
+  fat: r1(g.fat * f),
+  fiber: r1(g.fiber * f),
+});
+
 const scale = (i: Draft) => ({
+  ingredients: i.ingredients?.map((g) => scaleIngredient(g, i.factor)),
   name: i.name,
   portion: i.factor === 1 ? i.portion : `${i.portion} ×${i.factor}`,
   kcal: Math.round(i.kcal * i.factor),
@@ -123,7 +149,9 @@ export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal
     }
     const items: Item[] = data.items ?? [];
     setDrafts(items.map((i, n) => ({ ...i, key: `${Date.now()}-${n}`, factor: 1 })));
-    setNote(data.note ?? "");
+    const mine = Number(data.mine) || 0;
+    const fromMine = mine ? `${mine === items.length ? "Worked out" : `${mine} of ${items.length} worked out`} from your saved foods, no AI needed.` : "";
+    setNote([fromMine, data.note].filter(Boolean).join(" "));
     setSource(data.source ?? "ai");
     setPhase("review");
   }
@@ -131,11 +159,12 @@ export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal
   function addManual(e: React.FormEvent) {
     e.preventDefault();
     const kcal = Number(manual.kcal);
-    if (!manual.name.trim() || !(kcal >= 0)) return;
-    setDrafts((d) => [
-      ...d,
-      { key: `m-${Date.now()}`, name: manual.name.trim(), portion: "1 serving", kcal, protein: Number(manual.protein) || 0, carbs: 0, fat: 0, fiber: 0, factor: 1 },
-    ]);
+    const name = manual.name.trim();
+    if (!name || !(kcal >= 0)) return;
+    const protein = Number(manual.protein) || 0;
+    // Saved as "1 serving" of this food, so typing the same name later reuses these numbers.
+    const ingredients: Ingredient[] = [{ food: name.toLowerCase(), qty: 1, unit: "serving", kcal, protein, carbs: 0, fat: 0, fiber: 0 }];
+    setDrafts((d) => [...d, { key: `m-${Date.now()}`, name, portion: "1 serving", kcal, protein, carbs: 0, fat: 0, fiber: 0, ingredients, factor: 1 }]);
     if (phase !== "review") {
       setPhase("review");
       setSource("manual");
@@ -239,11 +268,14 @@ export default function AddFood({ day, defaultMeal }: { day: string; defaultMeal
             <span className="num" style={{ fontWeight: 800 }}>{Math.round(reviewTotal).toLocaleString()} kcal</span>
           </div>
           {note && <p className="tiny">{note}</p>}
-          {source === "cache" && <p className="tiny">Instant estimate: this meal was recognised from before.</p>}
+          {source === "cache" && drafts.some((d) => !d.mine && !d.key.startsWith("m-")) && (
+            <p className="tiny">Instant estimate: recognised from before, no AI needed.</p>
+          )}
           {drafts.map((d) => (
             <div className={styles.rItem} key={d.key}>
               <div>
                 <strong>{d.name}</strong>
+                {d.mine && <span className="tiny" style={{ marginLeft: 8, color: "var(--sage)", fontWeight: 700 }}>your values</span>}
                 <div className="tiny">
                   {d.portion} · {d.factor === 1 ? "as described" : `×${d.factor}`} · P {Math.round(d.protein * d.factor)} g
                 </div>
