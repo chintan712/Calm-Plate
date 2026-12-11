@@ -36,6 +36,27 @@ create table if not exists food_entries (
   created_at  timestamptz not null default now()
 );
 create index if not exists food_entries_user_day on food_entries (user_id, day);
+-- What each logged dish was made of: [{ food, qty, unit, kcal, protein, carbs, fat, fiber }].
+alter table food_entries add column if not exists ingredients jsonb;
+
+-- Each user's own foods, per 1 unit ("roti" per piece, "milk" per cup), learned from what they log.
+-- A new dish made only of known foods is worked out from these, with no AI call.
+-- Up to 1000 per user; the app also caches this list in Redis (Upstash) when configured.
+create table if not exists user_foods (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null,
+  food_key    text not null,                -- normalised name used for matching, e.g. "roti"
+  name        text not null,                -- shown to the user
+  unit        text not null check (unit in ('piece', 'cup', 'glass', 'bowl', 'plate', 'slice', 'tsp', 'tbsp', 'g', 'ml', 'serving')),
+  kcal        numeric(9,3) not null check (kcal >= 0),   -- all values are for 1 unit
+  protein_g   numeric(9,3) not null default 0,
+  carbs_g     numeric(9,3) not null default 0,
+  fat_g       numeric(9,3) not null default 0,
+  fiber_g     numeric(9,3) not null default 0,
+  uses        int not null default 1,
+  updated_at  timestamptz not null default now(),
+  unique (user_id, food_key, unit)
+);
 
 create table if not exists weight_logs (
   user_id    uuid not null,
@@ -44,9 +65,9 @@ create table if not exists weight_logs (
   primary key (user_id, day)
 );
 
--- Text-only estimates are cached so "2 rotis and dal" is only paid for once, for everyone.
+-- Text-only estimates are cached per dish line so "2 rotis with ghee" is only paid for once, for everyone.
 create table if not exists ai_cache (
-  key         text primary key,             -- sha256 of the normalised description
+  key         text primary key,             -- sha256 of the normalised dish line
   result      jsonb not null,
   hits        int not null default 0,
   created_at  timestamptz not null default now()
@@ -68,3 +89,4 @@ alter table food_entries enable row level security;
 alter table weight_logs  enable row level security;
 alter table ai_cache     enable row level security;
 alter table ai_usage     enable row level security;
+alter table user_foods   enable row level security;

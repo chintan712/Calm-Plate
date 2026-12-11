@@ -1,13 +1,14 @@
 import { requireUserId } from "@/lib/auth";
-import { getLatestWeight, getProfile } from "@/lib/data";
+import { getLatestWeight, getProfile, getUserFoods } from "@/lib/data";
 import { todayIn } from "@/lib/dates";
+import MyFoods from "@/components/MyFoods";
 import ProfileForm from "@/components/ProfileForm";
 import SignOutButton from "@/components/SignOutButton";
 
 export default async function SettingsPage() {
   const userId = await requireUserId();
   const profile = (await getProfile(userId))!;
-  const latest = await getLatestWeight(userId, todayIn(profile.timezone));
+  const [latest, foods] = await Promise.all([getLatestWeight(userId, todayIn(profile.timezone)), getUserFoods(userId)]);
 
   return (
     <main className="page stack">
@@ -19,6 +20,7 @@ export default async function SettingsPage() {
         <SignOutButton />
       </div>
       <ProfileForm mode="settings" initial={{ ...profile, weightKg: latest?.weightKg ?? profile.startWeightKg }} />
+      <MyFoods foods={[...foods].sort((a, b) => a.name.localeCompare(b.name))} />
     </main>
   );
 }
