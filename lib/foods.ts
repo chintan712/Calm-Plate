@@ -7,8 +7,8 @@ export const UNITS = ["piece", "cup", "glass", "bowl", "plate", "slice", "tsp", 
 export type Unit = (typeof UNITS)[number];
 
 export type Nutrients = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };
-/** One saved food: nutrients for exactly 1 unit. */
-export type UserFood = Nutrients & { key: string; name: string; unit: Unit };
+/** One saved food: nutrients for exactly 1 unit. uses: how many saved meals included it. */
+export type UserFood = Nutrients & { key: string; name: string; unit: Unit; uses?: number };
 /** A dish ready for review: totals plus the ingredients they came from. */
 export type DishItem = Nutrients & { name: string; portion: string; ingredients: Ingredient[]; mine?: boolean };
 
@@ -179,6 +179,12 @@ export function resolveLine(line: string, index: FoodIndex): DishItem | null {
     });
   }
   return { name: dishName(line), portion: ingredients.map(describe).join(", "), ...sumNutrients(ingredients), ingredients, mine: true };
+}
+
+/** Food names a line could need (the whole line, and each part), for looking up foods not in the cache. */
+export function lineFoodKeys(line: string): string[] {
+  const keys = [parsePart(line), ...splitParts(line).map(parsePart)].flatMap((p) => (p ? [p.key] : []));
+  return [...new Set(keys)];
 }
 
 /** Saved foods whose names appear in the text: sent to the AI so its numbers match the user's own. */

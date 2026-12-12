@@ -26,14 +26,31 @@ async function command<T>(args: (string | number)[]): Promise<T | null> {
   }
 }
 
-export async function cacheGet<T>(key: string): Promise<T | null> {
-  const raw = await command<string>(["GET", key]);
+export const redisEnabled = Boolean(BASE && TOKEN);
+
+function parse<T>(raw: string | null | undefined): T | null {
   if (raw == null) return null;
   try {
     return JSON.parse(raw) as T;
   } catch {
     return null;
   }
+}
+
+export async function cacheGet<T>(key: string): Promise<T | null> {
+  return parse<T>(await command<string>(["GET", key]));
+}
+
+/** Reads a value and restarts its expiry, so data used often never expires. */
+export async function cacheGetFresh<T>(key: string, ttlSeconds: number): Promise<T | null> {
+  return parse<T>(await command<string>(["GETEX", key, "EX", ttlSeconds]));
+}
+
+/** Several values in one call, in the same order as the keys (null where missing). */
+export async function cacheGetMany<T>(keys: string[]): Promise<(T | null)[]> {
+  if (!keys.length) return [];
+  const raw = await command<(string | null)[]>(["MGET", ...keys]);
+  return keys.map((_, i) => parse<T>(raw?.[i]));
 }
 
 export async function cacheSet(key: string, value: unknown, ttlSeconds: number) {
