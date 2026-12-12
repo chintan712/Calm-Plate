@@ -3,7 +3,7 @@
 import { num, sql } from "./db";
 import type { Unit, UserFood } from "./foods";
 import type { Profile, Totals } from "./nutrition";
-import { cacheDel, cacheGet, cacheSet } from "./redis";
+import { cacheGet, cacheGetFresh, cacheGetMany, cacheSet } from "./redis";
 import type { FoodItem } from "./validate";
 
 type ProfileRow = {
@@ -87,39 +87,78 @@ export async function addEntries(userId: string, day: string, meal: string, sour
     ) as t(name, portion, kcal, protein_g, carbs_g, fat_g, fiber_g, ingredients)`;
 }
 
-/* ---------- each user's own food list (per unit), cached in Redis ---------- */
+/* ---------- each user's own food list (per unit): Redis first, Postgres keeps everything ---------- */
+//
+// Postgres (user_foods) is the permanent copy. Redis holds each user's most used foods (up to
+// HOT_FOODS), written on every save, so a repeat dish needs no database call and no AI call.
+// Every read restarts the expiry, so foods logged often stay in Redis.
 
-const MAX_FOODS = 1000; // per user; the least used are dropped beyond this
-const FOODS_TTL = 60 * 60 * 24 * 7; // seconds; the cache is also cleared on every change
-const foodsCacheKey = (userId: string) => `calmplate:foods:v1:${userId}`;
+const MAX_FOODS = 1000; // per user in Postgres; the least used are dropped beyond this
+const HOT_FOODS = 300; // per user in Redis, most used first
+const FOODS_TTL = 60 * 60 * 24 * 7; // seconds since the last read or save
+const foodsCacheKey = (userId: string) => `calmplate:foods:v2:${userId}`;
+const foodId = (f: Pick<UserFood, "key" | "unit">) => `${f.key}|${f.unit}`;
 
-/** The user's saved foods, most used first. Redis when available, else Postgres (and fills Redis). */
-export async function getUserFoods(userId: string): Promise<UserFood[]> {
-  const cached = await cacheGet<UserFood[]>(foodsCacheKey(userId));
-  if (Array.isArray(cached)) return cached;
+/** complete: Redis has every food the user has, so a food missing here is unknown (no need to ask Postgres). */
+export type HotFoods = { complete: boolean; foods: UserFood[] };
+
+const toFood = (r: Record<string, string>): UserFood => ({
+  key: r.food_key,
+  name: r.name,
+  unit: r.unit as Unit,
+  kcal: num(r.kcal),
+  protein: num(r.protein_g),
+  carbs: num(r.carbs_g),
+  fat: num(r.fat_g),
+  fiber: num(r.fiber_g),
+  uses: num(r.uses),
+});
+
+/** The user's most used foods. From Redis when it has them, else from Postgres (then saved to Redis). */
+export async function getHotFoods(userId: string): Promise<HotFoods & { from: "redis" | "db" }> {
+  const cached = await cacheGetFresh<HotFoods>(foodsCacheKey(userId), FOODS_TTL);
+  if (cached && Array.isArray(cached.foods)) return { ...cached, from: "redis" };
   const rows = await sql<Record<string, string>>`
-    select food_key, name, unit, kcal, protein_g, carbs_g, fat_g, fiber_g from user_foods
-    where user_id = ${userId} order by uses desc, updated_at desc limit ${MAX_FOODS}`;
-  const foods: UserFood[] = rows.map((r) => ({
-    key: r.food_key,
-    name: r.name,
-    unit: r.unit as Unit,
-    kcal: num(r.kcal),
-    protein: num(r.protein_g),
-    carbs: num(r.carbs_g),
-    fat: num(r.fat_g),
-    fiber: num(r.fiber_g),
-  }));
-  await cacheSet(foodsCacheKey(userId), foods, FOODS_TTL);
-  return foods;
+    select food_key, name, unit, kcal, protein_g, carbs_g, fat_g, fiber_g, uses from user_foods
+    where user_id = ${userId} order by uses desc, updated_at desc limit ${HOT_FOODS + 1}`;
+  const hot: HotFoods = { complete: rows.length <= HOT_FOODS, foods: rows.slice(0, HOT_FOODS).map(toFood) };
+  await cacheSet(foodsCacheKey(userId), hot, FOODS_TTL);
+  return { ...hot, from: "db" };
 }
 
-/** Learns from a saved meal: the latest values for a food and unit replace the older ones. */
+/** Specific foods from Postgres: only for users with more foods than Redis holds. */
+export async function getFoodsByKeys(userId: string, keys: string[]): Promise<UserFood[]> {
+  if (!keys.length) return [];
+  const rows = await sql<Record<string, string>>`
+    select food_key, name, unit, kcal, protein_g, carbs_g, fat_g, fiber_g, uses from user_foods
+    where user_id = ${userId} and food_key = any(${keys}::text[])`;
+  return rows.map(toFood);
+}
+
+/** Every saved food, A to Z, for the Settings list. */
+export async function getAllUserFoods(userId: string): Promise<UserFood[]> {
+  const rows = await sql<Record<string, string>>`
+    select food_key, name, unit, kcal, protein_g, carbs_g, fat_g, fiber_g, uses from user_foods
+    where user_id = ${userId} order by name, unit limit ${MAX_FOODS}`;
+  return rows.map(toFood);
+}
+
+/** Changes the user's Redis copy in place. If Redis has no copy, nothing to do: the next read loads it. */
+async function updateHotFoods(userId: string, change: (foods: Map<string, UserFood>) => void) {
+  const cached = await cacheGet<HotFoods>(foodsCacheKey(userId));
+  if (!cached || !Array.isArray(cached.foods)) return;
+  const map = new Map(cached.foods.map((f) => [foodId(f), f]));
+  change(map);
+  const foods = [...map.values()].sort((a, b) => (b.uses ?? 0) - (a.uses ?? 0));
+  await cacheSet(foodsCacheKey(userId), { complete: cached.complete && foods.length <= HOT_FOODS, foods: foods.slice(0, HOT_FOODS) }, FOODS_TTL);
+}
+
+/** Learns from a saved meal: the latest values for a food and unit replace the older ones, in Postgres and Redis. */
 export async function saveUserFoods(userId: string, list: UserFood[]) {
   // One row per food and unit (the last one wins), or the upsert would touch a row twice.
-  const foods = [...new Map(list.map((f) => [`${f.key}|${f.unit}`, f])).values()];
+  const foods = [...new Map(list.map((f) => [foodId(f), f])).values()];
   if (!foods.length) return;
-  await sql`
+  const saved = await sql<Record<string, string>>`
     insert into user_foods (user_id, food_key, name, unit, kcal, protein_g, carbs_g, fat_g, fiber_g)
     select ${userId}, t.*
     from unnest(
@@ -130,16 +169,19 @@ export async function saveUserFoods(userId: string, list: UserFood[]) {
     ) as t(food_key, name, unit, kcal, protein_g, carbs_g, fat_g, fiber_g)
     on conflict (user_id, food_key, unit) do update set
       name = excluded.name, kcal = excluded.kcal, protein_g = excluded.protein_g, carbs_g = excluded.carbs_g,
-      fat_g = excluded.fat_g, fiber_g = excluded.fiber_g, uses = user_foods.uses + 1, updated_at = now()`;
+      fat_g = excluded.fat_g, fiber_g = excluded.fiber_g, uses = user_foods.uses + 1, updated_at = now()
+    returning food_key, name, unit, kcal, protein_g, carbs_g, fat_g, fiber_g, uses`;
   await sql`
     delete from user_foods where user_id = ${userId} and id in (
       select id from user_foods where user_id = ${userId} order by uses desc, updated_at desc offset ${MAX_FOODS})`;
-  await cacheDel(foodsCacheKey(userId));
+  await updateHotFoods(userId, (map) => {
+    for (const f of saved.map(toFood)) map.set(foodId(f), f);
+  });
 }
 
 export async function deleteUserFood(userId: string, key: string, unit: string) {
   await sql`delete from user_foods where user_id = ${userId} and food_key = ${key} and unit = ${unit}`;
-  await cacheDel(foodsCacheKey(userId));
+  await updateHotFoods(userId, (map) => void map.delete(foodId({ key, unit: unit as Unit })));
 }
 
 export async function countEntries(userId: string, day: string): Promise<number> {
@@ -198,17 +240,31 @@ export async function saveWeight(userId: string, day: string, weightKg: number) 
 
 /* ---------- AI cost controls ---------- */
 
-/** Several cached answers in one round trip: key → result. */
-export async function getCachedEstimates(keys: string[]): Promise<Map<string, unknown>> {
-  if (!keys.length) return new Map();
+// Shared answers for a text dish line: Redis first, Postgres as the lasting copy.
+const LINE_TTL = 60 * 60 * 24 * 30; // seconds
+const lineRedisKey = (key: string) => `calmplate:line:${key}`;
+
+/** Cached answers for several lines: key → result. dbQueried says whether Postgres had to be asked. */
+export async function getCachedEstimates(keys: string[]): Promise<{ hits: Map<string, unknown>; dbQueried: boolean }> {
+  const hits = new Map<string, unknown>();
+  if (!keys.length) return { hits, dbQueried: false };
+  const fromRedis = await cacheGetMany<unknown>(keys.map(lineRedisKey));
+  keys.forEach((k, i) => fromRedis[i] != null && hits.set(k, fromRedis[i]));
+  const missing = keys.filter((k) => !hits.has(k));
+  if (!missing.length) return { hits, dbQueried: false };
   const rows = await sql<{ key: string; result: unknown }>`
-    update ai_cache set hits = hits + 1 where key = any(${keys}::text[]) returning key, result`;
-  return new Map(rows.map((r) => [r.key, r.result]));
+    update ai_cache set hits = hits + 1 where key = any(${missing}::text[]) returning key, result`;
+  for (const r of rows) {
+    hits.set(r.key, r.result);
+    await cacheSet(lineRedisKey(r.key), r.result, LINE_TTL); // next time, straight from Redis
+  }
+  return { hits, dbQueried: true };
 }
 
 export async function putCachedEstimate(key: string, result: unknown) {
   // Pass the object itself: the driver encodes it as JSON (stringifying first would double-encode it).
   await sql`insert into ai_cache (key, result) values (${key}, ${result}::jsonb) on conflict (key) do nothing`;
+  await cacheSet(lineRedisKey(key), result, LINE_TTL);
 }
 
 /** Adds one to today's counter and returns the new count (atomic, so parallel requests can't sneak past). */

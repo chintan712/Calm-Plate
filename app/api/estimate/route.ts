@@ -1,12 +1,14 @@
 // POST /api/estimate: returns one item per dish line (plus dishes seen in photos) for the user
 // to review; nothing is saved yet. Each line is answered by the cheapest source that knows it:
-//   1) the user's own saved foods (free, e.g. "2 rotis" = 2 x their roti)
-//   2) the shared cache of earlier answers for the same line (free)
+//   1) the user's own saved foods, from Redis (no database call, no AI: "2 rotis" = 2 x their roti)
+//   2) the shared cache of earlier answers for the same line (Redis, then Postgres)
 //   3) Claude, given the user's matching saved foods so its numbers agree with theirs
+// The profile (for the diet) is only read when steps 2 or 3 are needed.
 import { jsonError, currentUserId } from "@/lib/auth";
 import { estimateFood, lineCacheKey, type AiResult } from "@/lib/ai";
-import { bumpAiUsage, getCachedEstimates, getProfile, getUserFoods, putCachedEstimate, refundAiUsage } from "@/lib/data";
-import { dishLines, indexFoods, relevantFoods, resolveLine, sumNutrients, type DishItem } from "@/lib/foods";
+import { bumpAiUsage, getCachedEstimates, getFoodsByKeys, getHotFoods, getProfile, putCachedEstimate, refundAiUsage } from "@/lib/data";
+import { dishLines, indexFoods, lineFoodKeys, relevantFoods, resolveLine, sumNutrients, type DishItem } from "@/lib/foods";
+import type { Diet } from "@/lib/nutrition";
 import { EstimateSchema, IngredientSchema, type Ingredient } from "@/lib/validate";
 
 export const maxDuration = 30; // seconds; photos can take a little longer
@@ -22,24 +24,54 @@ export async function POST(req: Request) {
   if (!parsed.success) return jsonError(parsed.error.issues[0]?.message ?? "Invalid request", 400);
   const { text, images } = parsed.data;
 
-  const [profile, foods] = await Promise.all([getProfile(userId), getUserFoods(userId)]);
-  const diet = profile?.diet ?? "veg";
   const lines = dishLines(text);
+  const trace = { foods: "", db: 0, fromMine: 0, fromCache: 0, ai: false };
 
-  // 1) The user's own foods.
-  const index = indexFoods(foods);
+  // 1) The user's own foods: their most used ones come from Redis.
+  const hot = await getHotFoods(userId);
+  trace.foods = hot.from;
+  if (hot.from === "db") trace.db++;
+  let foods = hot.foods;
+  let index = indexFoods(foods);
   const slots: (DishItem | null)[] = lines.map((l) => resolveLine(l, index));
   let pending = lines.map((line, i) => ({ line, i })).filter((p) => !slots[p.i]);
+
+  // Only users with more foods than Redis holds: look up just the missing names in Postgres.
+  if (pending.length && !hot.complete) {
+    const known = new Set(foods.map((f) => f.key));
+    const missing = [...new Set(pending.flatMap((p) => lineFoodKeys(p.line)))].filter((k) => !known.has(k));
+    if (missing.length) {
+      trace.db++;
+      const extra = await getFoodsByKeys(userId, missing);
+      if (extra.length) {
+        foods = [...foods, ...extra];
+        index = indexFoods(foods);
+        for (const p of pending) slots[p.i] = resolveLine(p.line, index);
+        pending = pending.filter((p) => !slots[p.i]);
+      }
+    }
+  }
+  trace.fromMine = lines.length - pending.length;
+
+  // Everything below needs the diet; a meal made only of the user's own foods never gets here.
+  let diet: Diet = "veg";
+  if (pending.length || images.length) {
+    trace.db++;
+    diet = (await getProfile(userId))?.diet ?? "veg";
+  }
 
   // 2) Shared cache, for text-only requests (with photos, Claude must see the lines to avoid counting a dish twice).
   if (!images.length && pending.length) {
     const keys = pending.map((p) => lineCacheKey(p.line, diet));
-    const hits = await getCachedEstimates(keys);
+    const { hits, dbQueried } = await getCachedEstimates(keys);
+    if (dbQueried) trace.db++;
+    const before = pending.length;
     pending = pending.filter((p, n) => {
       const hit = toItem(hits.get(keys[n]) as AiResult["items"][number] | undefined);
       if (hit) slots[p.i] = hit;
       return !hit;
     });
+    trace.fromCache = before - pending.length;
   }
 
   // 3) Claude, only for what is left.
@@ -48,6 +80,7 @@ export async function POST(req: Request) {
   let usedAi = false;
   let remaining: number | undefined;
   if (pending.length || images.length) {
+    trace.db++;
     const used = await bumpAiUsage(userId);
     if (used > DAILY_LIMIT) {
       await refundAiUsage(userId).catch(() => {});
@@ -58,6 +91,7 @@ export async function POST(req: Request) {
     try {
       const result = await estimateFood(pending.map((p) => p.line), images, diet, mine);
       usedAi = true;
+      trace.ai = true;
       note = clean(result.note).slice(0, 240);
       const cacheable = !images.length && !mine.length; // answers shaped by one user's values stay theirs
       for (const raw of result.items) {
@@ -66,6 +100,7 @@ export async function POST(req: Request) {
         const target = Number.isInteger(raw.dish) ? pending[raw.dish - 1] : undefined;
         if (target && !slots[target.i]) {
           slots[target.i] = item;
+          if (cacheable) trace.db++;
           if (cacheable) await putCachedEstimate(lineCacheKey(target.line, diet), { name: item.name, portion: item.portion, ingredients: item.ingredients });
         } else {
           extras.push(item);
@@ -80,6 +115,13 @@ export async function POST(req: Request) {
 
   const items = [...slots.filter((s): s is DishItem => s !== null), ...extras].slice(0, MAX_ITEMS);
   const mineCount = items.filter((i) => i.mine).length;
+  // Development only: shows where each estimate came from. No food text is logged.
+  if (process.env.NODE_ENV !== "production") {
+    console.log(
+      `[estimate] ${lines.length} dish line(s): ${trace.fromMine} from your foods, ${trace.fromCache} from shared cache` +
+        ` | foods: ${trace.foods} | db queries: ${trace.db} | ai: ${trace.ai ? "yes" : "no"}`,
+    );
+  }
   return Response.json({ items, note, mine: mineCount, source: usedAi ? "ai" : "cache", remaining });
 }
 
